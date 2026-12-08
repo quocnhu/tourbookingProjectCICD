@@ -1,0 +1,4 @@
+.deploy/
+testenv/
+secrets/*
+!secrets/README.md

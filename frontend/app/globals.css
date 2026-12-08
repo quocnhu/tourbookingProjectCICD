@@ -1,0 +1,999 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--ant-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  color: var(--ant-color-text);
+  min-height: 100%;
+  transition: background 0.3s ease, color 0.3s ease;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(124, 58, 237, 0.14), transparent 60%),
+    radial-gradient(1000px 500px at 110% 0%, rgba(236, 72, 153, 0.10), transparent 55%),
+    radial-gradient(900px 600px at 50% 120%, rgba(6, 182, 212, 0.08), transparent 60%),
+    var(--ant-color-bg-layout, #f5f5f5);
+  background-attachment: fixed;
+}
+
+html.dark body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(34, 211, 238, 0.10), transparent 60%),
+    radial-gradient(1000px 500px at 110% 0%, rgba(59, 130, 246, 0.09), transparent 55%),
+    radial-gradient(900px 600px at 50% 120%, rgba(16, 185, 129, 0.06), transparent 60%),
+    var(--ant-color-bg-layout, #0b0f1e);
+  background-attachment: fixed;
+}
+
+a {
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--ant-color-primary);
+  color: var(--ant-color-bg-container);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #22d3ee, #3b82f6);
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #67e8f9, #60a5fa);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #22d3ee, #3b82f6);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #67e8f9, #60a5fa);
+}
+
+/* Main app content gets antd-scaled padding */
+.ant-layout-content {
+  padding: var(--ant-padding-lg, 24px);
+}
+
+/* Keep table header titles on one line (no ugly multi-line wrapping) */
+.ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+
+/* Filters + Coordinates tables: keep the filter funnel next to its header label
+   instead of letting it drift to the far right edge of the cell, and follow the
+   column's own alignment. */
+.coordinate-page .ant-table-thead .ant-table-filter-column {
+  gap: 4px;
+}
+.coordinate-page .ant-table-thead .ant-table-filter-column .ant-table-column-title {
+  flex: 0 1 auto;
+}
+.coordinate-page .ant-table-thead .ant-table-filter-trigger {
+  margin-inline: 0;
+}
+.coordinate-page .ant-table-thead th[style*="text-align: center"] .ant-table-filter-column {
+  justify-content: center;
+}
+.coordinate-page .ant-table-thead th[style*="text-align: left"] .ant-table-filter-column {
+  justify-content: flex-start;
+}
+
+/* ===== Responsive (mobile / tablet) ===== */
+
+/* Shared company / role portals */
+.app-shell,
+.role-shell {
+  min-width: 0;
+}
+.app-shell .ant-layout-header,
+.role-shell .ant-layout-header {
+  padding-inline: 16px;
+}
+.app-shell .ant-layout-content,
+.role-shell .ant-layout-content {
+  min-width: 0;
+}
+.app-shell-header-row,
+.role-shell-header-row {
+  flex-wrap: nowrap;
+}
+.app-shell-header-actions,
+.role-shell-header-actions {
+  flex-shrink: 0;
+}
+.ant-notification-notice {
+  max-width: calc(100vw - 24px);
+}
+
+/* Let every antd table scroll horizontally instead of blowing up the layout */
+.ant-table-content {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Dispatch Board booking rows: scroll horizontally on narrow screens
+   instead of clipping the PAX / INFO columns (e.g. phones). */
+.board-booking-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.board-booking-table .ant-list {
+  min-width: 100%;
+}
+.board-bk-grid {
+  min-width: 420px;
+}
+
+.board-card-late {
+  color: #ecfeff !important;
+}
+.board-card-late .ant-card-head {
+  background: rgba(15, 94, 89, 0.5) !important;
+  border-bottom-color: #2dd4bf !important;
+  color: #ccfbf1 !important;
+}
+.board-card-late .ant-card-head-title,
+.board-card-late .ant-typography,
+.board-card-late .board-card-crew,
+.board-card-late .board-booking-table,
+.board-card-late .ant-list-item-meta-title,
+.board-card-late .ant-list-item-meta-description {
+  color: #ecfeff !important;
+}
+.board-card-late .ant-typography-secondary,
+.board-card-late .board-bk-field::before {
+  color: #99f6e4 !important;
+}
+.board-card-late .board-bk-row {
+  border-bottom-color: rgba(153, 246, 228, 0.18) !important;
+}
+.board-card-late-tour {
+  max-width: 100%;
+}
+.board-card-late-tour .ant-typography {
+  line-height: 1.3;
+}
+
+.assignment-readiness-mobile,
+.dispatch-board-mode-label,
+.provider-requests-mobile-list {
+  display: none;
+}
+@media (min-width: 992px) {
+  .board-bk-grid {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Shells: compact header, no clipped welcome text or crowded actions. */
+  .app-shell .ant-layout-header,
+  .role-shell .ant-layout-header {
+    height: auto;
+    min-height: 56px;
+    padding-block: 6px;
+  }
+  .app-shell-header-row,
+  .role-shell-header-row {
+    width: 100%;
+  }
+  .app-shell-header-actions .ant-btn,
+  .role-shell-header-actions .ant-btn {
+    padding-inline: 6px;
+  }
+  .app-shell .ant-layout-content,
+  .role-shell .ant-layout-content {
+    padding: 10px !important;
+  }
+  .app-shell .ant-card-head-wrapper,
+  .role-shell .ant-card-head-wrapper,
+  .portal-page .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .app-shell .ant-card-extra,
+  .role-shell .ant-card-extra,
+  .portal-page .ant-card-extra {
+    margin-inline-start: 0 !important;
+  }
+  .app-shell .ant-card-head-title,
+  .role-shell .ant-card-head-title,
+  .portal-page .ant-card-head-title {
+    white-space: normal !important;
+    line-height: 1.35;
+  }
+  .app-shell .ant-card-body,
+  .role-shell .ant-card-body,
+  .portal-page .ant-card-body {
+    padding: 12px;
+  }
+  .app-shell .ant-table-cell,
+  .role-shell .ant-table-cell,
+  .portal-page .ant-table-cell {
+    white-space: normal;
+  }
+  .app-shell .ant-picker,
+  .role-shell .ant-picker,
+  .portal-page .ant-picker {
+    max-width: 100%;
+  }
+
+  /* Shared page building blocks used by provider / hotel / role pages. */
+  .portal-page {
+    min-width: 0;
+  }
+  .portal-page .portal-page-header,
+  .portal-page .portal-filters {
+    width: 100%;
+  }
+  .portal-page .portal-page-header > .ant-flex,
+  .portal-page .portal-filters {
+    flex-wrap: wrap;
+  }
+  .portal-page .portal-filters > * {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100%;
+  }
+  .portal-page .portal-filters .ant-picker {
+    width: 100% !important;
+  }
+  .portal-page .portal-stats > .ant-col {
+    min-width: 0;
+  }
+  .portal-page .portal-card .ant-card-extra {
+    width: 100%;
+    margin-top: 6px;
+  }
+  .portal-page .portal-card .ant-card-extra > * {
+    width: 100%;
+  }
+  .portal-page .portal-card .ant-card-extra .ant-btn {
+    flex: 1 1 0;
+  }
+  .portal-page .ant-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .portal-page .portal-drawer .ant-drawer-body {
+    padding: 12px;
+  }
+  .portal-page .portal-drawer .ant-drawer-extra {
+    flex-wrap: wrap;
+  }
+  .trip-money-add {
+    align-items: stretch !important;
+  }
+  .trip-money-add > .ant-flex {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+  .trip-money-add .ant-select,
+  .trip-money-add .ant-input-number,
+  .trip-money-add .ant-input {
+    width: 100% !important;
+  }
+  .trip-money-add > .ant-btn {
+    width: 100%;
+  }
+  .trip-money-sheet .ant-table-content {
+    max-width: 100%;
+  }
+  .provider-requests-table {
+    display: none !important;
+  }
+  .provider-requests-mobile-list {
+    display: flex !important;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .provider-request-mobile-card .ant-card-body {
+    padding: 10px 12px;
+  }
+  .provider-request-mobile-card .ant-tag {
+    margin: 0;
+  }
+
+  .dispatch-board-drawer .ant-drawer-header {
+    padding: 10px 12px;
+  }
+  .dispatch-board-drawer .ant-drawer-title {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .dispatch-board-drawer .ant-drawer-body {
+    padding: 8px !important;
+  }
+  .dispatch-board-filter-card .ant-card-body {
+    padding: 10px 10px !important;
+  }
+  .dispatch-board-filter-card .ant-picker {
+    width: 100%;
+    max-width: 220px;
+  }
+  .dispatch-board-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+    width: 100%;
+  }
+  .dispatch-board-actions .ant-btn {
+    width: 100%;
+  }
+  .dispatch-board-actions .ant-tag {
+    justify-self: stretch;
+  }
+  .dispatch-board-actions > .dispatch-board-mode {
+    justify-self: stretch;
+    width: 100%;
+  }
+  .dispatch-board-actions .ant-switch-inner {
+    display: none !important;
+  }
+  .dispatch-board-mode-label {
+    display: inline !important;
+    font-size: 12px;
+  }
+  .dispatch-board-drawer .ant-card-head-title {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .dispatch-board-late-section .ant-card-body {
+    padding: 10px !important;
+  }
+  .dispatch-board-schedule {
+    width: 100%;
+    align-items: flex-start !important;
+  }
+  .dispatch-board-seal-alert .ant-alert-action {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .dispatch-board-seal-alert .ant-alert-action .ant-btn {
+    width: 100%;
+  }
+  .board-card-crew > div {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+  .board-card-crew .ant-select {
+    width: 100%;
+  }
+  .board-card-crew .ant-select-selection-item,
+  .board-card-crew .ant-select-selection-item span,
+  .board-card-crew .ant-typography {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .board-crew-dropdown {
+    min-width: min(380px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px);
+  }
+  .assignment-readiness-drawer .ant-drawer-body,
+  .waiting-list-drawer .ant-drawer-body {
+    padding: 8px !important;
+  }
+  .assignment-readiness-table {
+    display: none;
+  }
+  .assignment-readiness-mobile {
+    display: flex !important;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .assignment-readiness-filters {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .assignment-readiness-filters .ant-segmented {
+    display: none;
+  }
+  .assignment-readiness-filter-select,
+  .assignment-readiness-filters .ant-input {
+    width: 100% !important;
+  }
+  .assignment-readiness-card .ant-card-body {
+    padding: 10px !important;
+  }
+  .waiting-list-drawer .ant-space-compact {
+    flex-wrap: wrap;
+  }
+  .waiting-list-drawer .ant-space-compact > * {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 575px) {
+  .board-booking-table {
+    overflow: visible;
+  }
+  .board-booking-table .ant-list {
+    min-width: 0;
+  }
+  .board-bk-header {
+    display: none !important;
+  }
+
+  /* Card heading: two tidy rows instead of many wrapped tags. */
+  .board-card-heading {
+    gap: 6px !important;
+    padding: 6px 8px !important;
+  }
+  .board-card-code,
+  .board-card-plate,
+  .board-card-pax,
+  .board-card-status,
+  .board-card-print {
+    order: 1;
+  }
+  .board-card-today,
+  .board-card-tour {
+    order: 2;
+  }
+  .board-card-tour {
+    flex: 1 1 100% !important;
+    padding: 2px 8px !important;
+  }
+  .board-card-tour .ant-typography {
+    font-size: 12px !important;
+    line-height: 1.3;
+  }
+  .board-card-heading .ant-tag {
+    font-size: 10px;
+  }
+
+  /* Booking rows: fixed row order, compact grid, no giant vertical stack. */
+  .board-bk-row {
+    display: grid !important;
+    grid-template-columns: 20px minmax(0, 1fr) auto auto !important;
+    grid-template-areas:
+      "idx cust cust pax"
+      ". pickup pickup info"
+      ". ref dist dist";
+    gap: 4px 6px !important;
+    padding: 6px 4px !important;
+    align-items: center !important;
+    min-width: 0 !important;
+  }
+  .board-bk-arrow,
+  .board-bk-index {
+    grid-area: idx;
+  }
+  .board-bk-row-sortable .board-bk-index {
+    display: none !important;
+  }
+  .board-bk-customer {
+    grid-area: cust;
+    flex: 1 1 auto !important;
+    align-items: flex-start;
+  }
+  .board-bk-pickup {
+    grid-area: pickup;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 2px 8px !important;
+    align-items: center !important;
+  }
+  .board-bk-info {
+    grid-area: info;
+    justify-self: end !important;
+    width: auto !important;
+  }
+  .board-bk-ref {
+    grid-area: ref;
+    justify-self: start !important;
+    text-align: left !important;
+    width: auto !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .board-bk-distance {
+    grid-area: dist;
+    justify-self: end !important;
+    width: auto !important;
+  }
+  .board-bk-pax {
+    grid-area: pax;
+    justify-self: end !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+  .board-bk-field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .board-bk-field::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: #8c8c8c;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+  }
+  .board-bk-arrow::before,
+  .board-bk-index::before,
+  .board-bk-customer::before,
+  .board-bk-pickup::before,
+  .board-bk-info::before {
+    display: none;
+  }
+  .board-bk-customer .ant-typography,
+  .board-bk-pickup span,
+  .board-bk-pickup .ant-typography {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    animation: none !important;
+    transform: none !important;
+    word-break: break-word;
+  }
+  .board-bk-pickup > a,
+  .board-bk-pickup > span {
+    max-width: 100%;
+  }
+}
+
+/* Constrain fixed-width Drawers / Modals on narrow viewports */
+.ant-drawer-content-wrapper {
+  max-width: 100vw;
+}
+.ant-modal {
+  max-width: calc(100vw - 16px);
+}
+.ant-modal-content {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+/* Compact stat rows, typography and paddings on phones */
+@media (max-width: 575px) {
+  .ant-layout-content {
+    padding: 12px 10px;
+  }
+  .ant-table-thead > tr > th,
+  .ant-table-tbody > tr > td {
+    padding: 8px 10px;
+  }
+  .ant-statistic-content {
+    font-size: 20px !important;
+  }
+  .ant-modal {
+    top: 16px;
+  }
+  .ant-modal-content {
+    max-height: calc(100vh - 32px);
+  }
+  .ant-form-item .ant-form-item-label > label {
+    font-size: 13px;
+  }
+  .app-shell-header-actions .ant-btn-icon-only,
+  .role-shell-header-actions .ant-btn-icon-only {
+    width: 30px;
+    height: 30px;
+    padding-inline: 0;
+  }
+  .portal-page .ant-descriptions-item-label {
+    width: 96px;
+  }
+  .portal-page .ant-statistic-title {
+    font-size: 12px;
+  }
+  .portal-page .ant-statistic-content {
+    font-size: 18px !important;
+  }
+}
+
+/* Make large grid/table app layouts scale down gracefully */
+@media (max-width: 991px) {
+  .dashboard-stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) !important;
+  }
+}
+
+/* ===== Auth pages ===== */
+
+.auth-bg {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(1000px 500px at 85% -10%, rgba(34, 211, 238, 0.16), transparent 55%),
+    radial-gradient(900px 520px at -10% 110%, rgba(59, 130, 246, 0.16), transparent 55%),
+    radial-gradient(800px 600px at 50% 45%, rgba(16, 185, 129, 0.08), transparent 60%),
+    #070b16;
+}
+
+.auth-bg::before,
+.auth-bg::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.auth-bg::before {
+  width: 420px;
+  height: 420px;
+  background: #22d3ee;
+  top: -140px;
+  left: -120px;
+}
+
+.auth-bg::after {
+  width: 380px;
+  height: 380px;
+  background: #3b82f6;
+  bottom: -140px;
+  right: -120px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+}
+
+/* ===== Timeline knot animation (daily itinerary) ===== */
+
+@keyframes knot-pop {
+  0% {
+    transform: scale(0);
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0);
+  }
+}
+
+/* Looping wave: each knot pops in sequence and stays visible, then repeats. */
+@keyframes knot-wave {
+  0% {
+    transform: scale(0);
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6);
+  }
+  12% {
+    transform: scale(1.4);
+  }
+  26% {
+    transform: scale(1);
+    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0);
+  }
+}
+
+/* Glowing comet that travels from the first day down to the last day, looping. */
+@keyframes timeline-travel {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 10px);
+    opacity: 0;
+  }
+}
+
+.knot-dot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* ===== Timeline connecting days (top -> last day) ===== */
+
+.tour-timeline {
+  position: relative;
+}
+
+.tour-timeline::before {
+  content: "";
+  position: absolute;
+  left: 15px; /* center of the 32px rail */
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #22d3ee, #8b5cf6);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+.tour-timeline.timeline-seen::before {
+  animation: timeline-draw-loop 3.5s ease-in-out infinite;
+}
+
+@keyframes timeline-draw-loop {
+  0% {
+    transform: scaleY(0);
+  }
+  14% {
+    transform: scaleY(1);
+  }
+  92% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+/* Bright head that rides the timeline rail from the first day to the last day. */
+.tour-timeline.timeline-seen::after {
+  content: "";
+  position: absolute;
+  left: 11px; /* centered on the 2px rail (rail center = 16px) */
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 10px 3px rgba(34, 211, 238, 0.8),
+    0 0 24px 10px rgba(139, 92, 246, 0.45);
+  z-index: 1;
+  animation: timeline-travel 3.5s ease-in-out infinite;
+}
+
+.timeline-day {
+  display: flex;
+  gap: 16px;
+  position: relative;
+  margin-bottom: 28px;
+}
+
+.timeline-day:last-child {
+  margin-bottom: 0;
+}
+
+.timeline-rail {
+  width: 32px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.timeline-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.tour-timeline.timeline-seen .knot-dot {
+  animation: knot-wave 3.5s ease-out infinite;
+}
+
+/* ===== Rich-text content (itinerary preview) ===== */
+
+.prose-content {
+  line-height: 1.7;
+  font-size: 16px;
+}
+
+.prose-content table,
+.tiptap table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+  display: table;
+}
+
+.prose-content td,
+.prose-content th,
+.tiptap td,
+.tiptap th {
+  border: 1px solid var(--ant-color-border-secondary, #d9d9d9);
+  padding: 6px 10px;
+  vertical-align: top;
+}
+
+.prose-content th,
+.tiptap th {
+  background: var(--ant-color-fill-quaternary, #f5f5f5);
+  font-weight: 600;
+}
+
+.prose-content img,
+.tiptap img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+
+.tiptap {
+  outline: none;
+  min-height: 320px;
+  line-height: 1.7;
+  font-size: 16px;
+}
+
+.tiptap td {
+  position: relative;
+}
+
+.tiptap .tableWrapper {
+  overflow-x: auto;
+}
+
+.column-resize-handle {
+  background-color: var(--ant-color-primary, #1677ff);
+  bottom: -2px;
+  position: absolute;
+  right: -2px;
+  pointer-events: none;
+  top: 0;
+  width: 4px;
+  z-index: 1;
+}
+
+.resize-cursor {
+  cursor: col-resize;
+}
+
+/* Grouped route-price table: alternating light rows per provider */
+.tour-price-first > td,
+.tour-price-row > td {
+  background: transparent;
+}
+.tour-price-first > td a,
+.tour-price-row > td a {
+  color: var(--ant-color-link, #1677ff);
+}
+/* Stripe tints incl. hover so a hovered row keeps its group color. */
+.tour-stripe-even > td { background: #e6f4ff !important; }
+.tour-stripe-odd > td { background: #f5f5f5 !important; }
+.ant-table-tbody > tr.tour-stripe-even:hover > td { background: #bae0ff !important; }
+.ant-table-tbody > tr.tour-stripe-odd:hover > td { background: #e2e2e2 !important; }
+html.dark .tour-stripe-even > td { background: rgba(38, 84, 212, 0.28) !important; }
+html.dark .tour-stripe-odd > td { background: rgba(255, 255, 255, 0.055) !important; }
+html.dark .ant-table-tbody > tr.tour-stripe-even:hover > td { background: rgba(38, 84, 212, 0.40) !important; }
+html.dark .ant-table-tbody > tr.tour-stripe-odd:hover > td { background: rgba(255, 255, 255, 0.12) !important; }
+.tour-price-first > td {
+  border-top: 2px solid rgba(0, 0, 0, 0.12);
+}
+html.dark .tour-price-first > td {
+  border-top: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.provider-row-clickable > td {
+  cursor: pointer;
+}
+
+/* All-drivers drawer: one tint per provider group (hover keeps the tint). */
+.prov-tint-0 > td { background: #e6f4ff !important; }
+.prov-tint-1 > td { background: #fff7e6 !important; }
+.prov-tint-2 > td { background: #f6ffed !important; }
+.prov-tint-3 > td { background: #fff1f0 !important; }
+.prov-tint-4 > td { background: #f9f0ff !important; }
+.prov-tint-5 > td { background: #e6fffb !important; }
+.prov-tint-6 > td { background: #fff0f6 !important; }
+.prov-tint-7 > td { background: #fcffe6 !important; }
+.ant-table-tbody > tr.prov-tint-0:hover > td { background: #bae0ff !important; }
+.ant-table-tbody > tr.prov-tint-1:hover > td { background: #ffe7ba !important; }
+.ant-table-tbody > tr.prov-tint-2:hover > td { background: #d9f7be !important; }
+.ant-table-tbody > tr.prov-tint-3:hover > td { background: #ffccc7 !important; }
+.ant-table-tbody > tr.prov-tint-4:hover > td { background: #d3adf7 !important; }
+.ant-table-tbody > tr.prov-tint-5:hover > td { background: #b5f5ec !important; }
+.ant-table-tbody > tr.prov-tint-6:hover > td { background: #ffadd2 !important; }
+.ant-table-tbody > tr.prov-tint-7:hover > td { background: #eaff8f !important; }
+html.dark .prov-tint-0 > td { background: rgba(38, 84, 212, 0.28) !important; }
+html.dark .prov-tint-1 > td { background: rgba(250, 140, 22, 0.22) !important; }
+html.dark .prov-tint-2 > td { background: rgba(12, 175, 122, 0.22) !important; }
+html.dark .prov-tint-3 > td { background: rgba(245, 34, 45, 0.20) !important; }
+html.dark .prov-tint-4 > td { background: rgba(114, 46, 209, 0.24) !important; }
+html.dark .prov-tint-5 > td { background: rgba(19, 194, 194, 0.20) !important; }
+html.dark .prov-tint-6 > td { background: rgba(235, 47, 150, 0.20) !important; }
+html.dark .prov-tint-7 > td { background: rgba(160, 217, 17, 0.18) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-0:hover > td { background: rgba(38, 84, 212, 0.40) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-1:hover > td { background: rgba(250, 140, 22, 0.34) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-2:hover > td { background: rgba(12, 175, 122, 0.34) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-3:hover > td { background: rgba(245, 34, 45, 0.32) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-4:hover > td { background: rgba(114, 46, 209, 0.36) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-5:hover > td { background: rgba(19, 194, 194, 0.32) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-6:hover > td { background: rgba(235, 47, 150, 0.32) !important; }
+html.dark .ant-table-tbody > tr.prov-tint-7:hover > td { background: rgba(160, 217, 17, 0.30) !important; }
+
+@keyframes board-marquee-x {
+  0% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(var(--shift));
+  }
+  55% {
+    transform: translateX(var(--shift));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.marquee-text {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.marquee-text-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.marquee-text-item {
+  flex: none;
+  white-space: nowrap;
+  padding-right: 32px;
+}
+
+.marquee-text-active .marquee-text-track {
+  animation: tour-name-marquee 18s linear infinite;
+}
+
+.marquee-text:hover .marquee-text-track {
+  animation-play-state: paused;
+}
+
+@keyframes tour-name-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-text-active .marquee-text-track {
+    animation: none;
+  }
+}

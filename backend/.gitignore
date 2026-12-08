@@ -1,0 +1,18 @@
+node_modules
+# Keep environment variables out of version control
+.env
+.env.local
+.env.production
+
+/generated/prisma
+
+# Build output and runtime files
+dist
+uploads
+coverage
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# Service account credentials
+google-service-account.json

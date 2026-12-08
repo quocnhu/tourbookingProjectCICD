@@ -1,0 +1,1319 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ───────────────────────────────────────────────────────────
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum RoleType {
+  ADMIN
+  OFFICE
+  TOUR_GUIDE
+  DRIVER
+  TRANSPORT_PROVIDER
+  HOTEL
+  TOURIST
+}
+
+enum TourType {
+  PRIVATE_TOUR
+  GROUP_TOUR
+}
+
+enum DurationUnit {
+  HOUR
+  DAY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+enum PaymentRecordStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  PAYPAL
+  CASH
+  BANK_TRANSFER
+  OTA
+}
+
+enum PayerType {
+  CUSTOMER
+  OTA
+  GUIDE
+  STAFF
+}
+
+enum BookingStatus {
+  PENDING // Newly created / waiting for vehicle assignment
+  ASSIGNED // Assigned to a trip (Assignment)
+  CANCELED // Booking cancelled
+}
+
+enum AssignmentStatus {
+  WAITING_LIST // Late booking held after the 23:00 dispatch seal
+  DRAFT_ASSIGNED // Admin drag-drop booking onto a bus but NOT dispatched yet
+  PENDING // Driver + Guide + Vehicle all set — waiting to depart
+  TRANSFERRED // Drag-drop changed vehicle/position — needs realtime update
+  DISPATCHED // Bus departed
+  VERIFYING // Guide / driver submitted — waiting for Admin or Accounting to verify
+  COMPLETED // Tour finished
+  CANCELED // Operations cancelled
+}
+
+enum AssignmentOrigin {
+  MANUAL // Created by Admin by hand (default)
+  AUTO_ASSIGN // Created by the Auto-Assign engine / queue
+}
+
+// How the customer pickup reminder is delivered for a trip.
+enum PickupReminderMode {
+  AUTO // Cron sends it before pickup using the configured time
+  MANUAL // Only an admin/office user sends it with the button
+}
+
+enum TransportRequestStatus {
+  NOT_REQUIRED // Company fleet / outsourced partner — no provider request
+  REQUESTED // Sent to the transportation provider
+  VIEWED // Provider opened the request
+  ASSIGNED // Provider (or admin override) set driver + vehicle
+  DECLINED // Provider refused the request
+  EXPIRED // Deadline passed without an assignment
+  CANCELLED // Admin cancelled the request
+}
+
+enum ProviderAssignmentMode {
+  MANUAL // Provider admin picks driver + vehicle
+  AUTO_SUGGEST // System suggests, provider confirms
+  FULLY_AUTO // System assigns automatically
+}
+
+enum GuideType {
+  OFFICIAL // In-house guide (paid on a period basis)
+  FREELANCE // Freelance guide (settled per tour)
+}
+
+enum DriverType {
+  COMPANY // In-house company driver
+  FREELANCE // Freelance driver, settled per tour
+}
+
+enum TourReportStatus {
+  SUBMITTED // Guide sent the report after the tour — waiting for Admin verification
+  VERIFIED // Admin / manager verified it as valid → Tour COMPLETED
+  REJECTED // Rejected — guide needs to resubmit
+}
+
+enum FeeFlowType {
+  COLLECT_MONEY // Collected on behalf — the trip creator owes the company
+  PAY_MONEY // Company pays — the company owes the trip creator
+}
+
+enum AssignmentExecutionMode {
+  COMPANY_GUIDED
+  COMPANY_DRIVER_ONLY
+  OUTSOURCED_PARTNER
+}
+
+enum PartnerHandoffStatus {
+  DRAFT
+  HANDED_OFF
+  RETURNED
+  CLOSED
+}
+
+enum PartnerMoneyFlow {
+  PARTNER_COLLECTS_AND_REMITS
+  COMPANY_PAYS_PARTNER
+}
+
+enum TourReportSource {
+  GUIDE_REPORT
+  DRIVER_ONLY_DIRECT
+  OUTSOURCED_PARTNER
+}
+
+enum MoneyPayeeType {
+  GUIDE
+  DRIVER
+  PARTNER
+}
+
+enum PartnerPaymentStatus {
+  LOCKED
+  PAID
+}
+
+enum BookingProvider {
+  TRIPADVISOR // Automatic from TripAdvisor webhook / mail
+  GETYOURGUIDE // Automatic from Gmail Pub/Sub for GetYourGuide bookings
+  AIRBNB // Automatic from Gmail Pub/Sub for Airbnb bookings
+  BOOKING_COM // Automatic from Gmail Pub/Sub for Booking.com bookings
+  WEBSITE // Automatic from Gmail Pub/Sub for Website bookings
+  MANUAL // Admin/Office created by hand on the dashboard
+  VIATOR // OTA resolved from the template's "Booking channel" / "Sold by" field
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// A manager-created reservation for a tour guide (no leave approval flow).
+// Active holds make the guide unavailable for overlapping assignments.
+enum GuideHoldStatus {
+  ACTIVE
+  RELEASED
+}
+
+// ─── RBAC — ROLES & PERMISSIONS (PROCESS_FLOW section 2.3) ─────────────
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  isSystem    Boolean          @default(false) // ADMIN = system, cannot be deleted
+  permissions RolePermission[]
+  users       UserRole[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id        String           @id @default(uuid())
+  code      String           @unique // e.g. "booking.update", "user.delete"
+  name      String
+  group     String? // Group used to group the checkbox in the UI
+  roleLinks RolePermission[]
+  userLinks UserPermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model UserPermission {
+  userId       String
+  permissionId String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
+}
+
+// ─── AUTH, USERS, LEAVES & SESSIONS ──────────────────────────────────
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  name         String?
+  avatarUrl    String?
+  passwordHash String?
+  authProvider AuthProvider @default(LOCAL)
+  role         RoleType     @default(OFFICE)
+  isActive     Boolean      @default(true)
+  lastLogin    DateTime?
+
+  // Security: lock the account after too many failed sign-in attempts
+  failedLoginAttempts Int       @default(0)
+  lockoutUntil        DateTime?
+
+  // RBAC (section 2.3): separate roles + permissions
+  roles       UserRole[]
+  permissions UserPermission[]
+
+  // Drive: storage quota in MB. ADMIN = unlimited.
+  storageQuotaMb Int @default(3072)
+
+  providerId String?
+  provider   TransportationProvider? @relation(fields: [providerId], references: [id])
+
+  hotelId String? @unique
+  hotel   Hotel?  @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+
+  driverProfile DriverProfile?
+  guideProfile  GuideProfile?
+
+  // Assignment relations
+  driverAssignments Assignment[] @relation("DriverAssignment")
+  guidedAssignments Assignment[] @relation("GuideAssignment")
+  reportVerifies    Assignment[] @relation("ReportVerifier")
+
+  // Leave management & sessions
+  leaves              UserLeave[]
+  reviewedLeaves      UserLeave[]  @relation("LeaveReviewedBy")
+  guideHolds          GuideHold[]  @relation("GuideHolds")
+  createdGuideHolds   GuideHold[]  @relation("GuideHoldCreatedBy")
+  releasedGuideHolds  GuideHold[]  @relation("GuideHoldReleasedBy")
+  sessions            UserSession[]
+  auditLogs      AuditLog[]
+  authActivities AuthActivity[]
+
+  // Drive (personal storage, Google Drive style)
+  driveFolders DriveFolder[] @relation("UserDriveFolders")
+  driveFiles   DriveFile[]   @relation("UserDriveFiles")
+
+  // Notifications & push
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+
+  // Accounting Room
+  settlementEntries Settlement[]        @relation("SettlementCreatedBy")
+  paymentPeriods    PaymentPeriod[]     @relation("PeriodCreatedBy")
+  moneyVerifies     TourReport[]        @relation("MoneyVerifiedBy")
+  moneyPayableTos   TourReport[]        @relation("MoneyPayableTo")
+  settledTours      PaymentPeriodLine[] @relation("LinePayableTo")
+
+  // Customer bookings and their payment receipts
+  customerBookings Booking[]        @relation("CustomerBookings")
+  bookingPayments  BookingPayment[] @relation("BookingPaymentCreatedBy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UserLeave {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate   DateTime
+  endDate     DateTime
+  reason      String?
+  isEmergency Boolean     @default(false)
+  status      LeaveStatus @default(PENDING)
+
+  reviewedById String?
+  reviewedBy   User?     @relation("LeaveReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, startDate, endDate])
+}
+
+model GuideHold {
+  id        String          @id @default(uuid())
+  guideId   String
+  guide     User            @relation("GuideHolds", fields: [guideId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  note      String?         @db.Text
+  status    GuideHoldStatus @default(ACTIVE)
+
+  createdById String?
+  createdBy   User?   @relation("GuideHoldCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  releasedById String?
+  releasedBy   User?   @relation("GuideHoldReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  releasedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([guideId, startDate, endDate])
+  @@index([status, startDate, endDate])
+}
+
+model UserSession {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token     String? @unique
+  ipAddress String?
+  userAgent String?
+
+  loggedInAt  DateTime  @default(now())
+  loggedOutAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([loggedInAt])
+}
+
+model DriverProfile {
+  id            String     @id @default(uuid())
+  userId        String     @unique
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  licenseNumber String
+  type          DriverType @default(COMPANY) // In-house driver or freelance
+  rating        Float      @default(5.0)
+}
+
+model GuideProfile {
+  id        String    @id @default(uuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      GuideType @default(FREELANCE)
+  languages String[]
+  rating    Float     @default(5.0)
+}
+
+model Hotel {
+  id                String                  @id @default(uuid())
+  name              String                  @unique
+  contactName       String?
+  phone             String?
+  email             String?
+  address           String?
+  commissionPercent Decimal                 @default(0) @db.Decimal(5, 2)
+  isActive          Boolean                 @default(true)
+  users             User[]
+  bookings          Booking[]
+  commissionPayouts HotelCommissionPayout[]
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+}
+
+// ─── COMPANY PROFILE (digital signature / annual settlement printing) ──────────
+// Singleton table — the service always reads the first row, updated via PUT.
+model CompanyProfile {
+  id            String   @id @default(uuid())
+  name          String
+  shortName     String? // brand name shown next to the icon in the sidebar
+  logoUrl       String? // uploaded PNG icon (public URL)
+  address       String?
+  phone         String?
+  email         String?
+  taxId         String?
+  website       String?
+  rootLatitude  Float? // Depot coordinate — used to calculate pickup distance
+  rootLongitude Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─── SYSTEM SETTINGS (global switches, e.g. dispatch board assign mode) ─
+// Singleton rows keyed by `key` — upserted on read so the row always exists.
+model SystemSetting {
+  key       String   @id // e.g. "assignMode"
+  value     String // e.g. "AUTO_ASSIGN" | "MANUAL"
+  updatedAt DateTime @updatedAt
+}
+
+// ─── TOUR & LOGISTICS ────────────────────────────────────────────────
+model Tour {
+  id            String   @id @default(uuid())
+  code          String   @unique // e.g. TOUR-0001
+  name          String   @unique
+  type          TourType
+  requiresGuide Boolean  @default(true) // false = driver-only trip (e.g. airport transfer)
+  thumbnailUrl  String? // e.g. cover image shown on cards
+
+  // URL slug — the public address of the tour page
+  // (/tour/ha-long-bay-full-day-cruise). Keyword-rich for search engines and
+  // stable across a rename (the slug is only regenerated when it is empty).
+  slug String? @unique
+
+  adultPrice            Decimal?      @default(0)
+  childPrice            Decimal?      @default(0)
+  infantPrice           Decimal?      @default(0)
+  currency              String        @default("VND")
+  durationDays          Int?          @default(1) // Half-day tours = 1; otherwise number of days
+  durationValue         Int? // e.g. 5
+  durationUnit          DurationUnit? // HOUR or DAY; null = fall back to durationDays
+  freeCancellationHours Int? // Derived cutoff in hours; null = not offered
+  freeCancellationValue Int? // What the admin typed, e.g. 1 or 24
+  freeCancellationUnit  DurationUnit? // HOUR or DAY, paired with freeCancellationValue
+  cancellationPolicy    String?       @db.Text // Optional display text
+
+  // Promotion / discount — separate per tour type
+  privateDiscountPercent Int?      @default(0) // % off Private Tour during the promotion window
+  groupDiscountPercent   Int?      @default(0) // % off Group Tour during the promotion window
+  promotionStartsAt      DateTime?
+  promotionEndsAt        DateTime?
+
+  // Tour detail page content (layout similar to a "Tour Itinerary" page)
+  departureLocation String? // Departure point
+  departureTimes    String[] @default([]) // Daily slots, e.g. ["08:00", "13:30"]
+  transportation    String? // Transportation type
+  overview          String?  @db.Text // Overview (HTML bullet list)
+  includedServices  String?  @db.Text // Included services (HTML list)
+  excludedServices  String?  @db.Text // Excluded services (HTML list)
+  childrenPolicy    String?  @db.Text // Child pricing (HTML list)
+  regulations       String?  @db.Text // Terms & conditions (HTML)
+  highlights        String?  @db.Text // Highlights (HTML)
+  insurancePolicy   String?  @db.Text // Insurance policy (HTML)
+  mapQuery          String? // Google Maps embed map centre query
+
+  itineraries      TourItinerary[]
+  gallery          TourGallery[]
+  departures       TourDeparture[]
+  typePrices       TourTypePrice[]
+  privatePaxPrices TourPrivatePaxPrice[]
+  prices           RoutePrice[]
+  bookings         Booking[]
+  categories       TourCategoryLink[]
+}
+
+model TourCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tours TourCategoryLink[]
+
+  @@index([isActive, sortOrder])
+}
+
+model TourCategoryLink {
+  tourId     String
+  categoryId String
+  isPrimary  Boolean @default(false)
+
+  tour     Tour         @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  category TourCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([tourId, categoryId])
+  @@index([categoryId])
+}
+
+model TourTypePrice {
+  id          String   @id @default(uuid())
+  tourId      String
+  tour        Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  type        TourType // PRIVATE_TOUR / GROUP_TOUR
+  adultPrice  Decimal  @default(0)
+  childPrice  Decimal  @default(0)
+  infantPrice Decimal  @default(0)
+  currency    String   @default("VND")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tourId, type])
+  @@index([tourId])
+}
+
+// Private tour: per-person price depends on the number of people in the group.
+// Example: 1 person = 2,000,000/person; 2 people = 1,500,000/person.
+model TourPrivatePaxPrice {
+  id             String   @id @default(uuid())
+  tourId         String
+  tour           Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  pax            Int
+  pricePerPerson Decimal  @default(0)
+  currency       String   @default("VND")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tourId, pax])
+  @@index([tourId])
+}
+
+model TourDeparture {
+  id     String @id @default(uuid())
+  tourId String
+  tour   Tour   @relation(fields: [tourId], references: [id], onDelete: Cascade)
+
+  departureDate DateTime
+  adultPrice    Decimal  @default(0)
+  childPrice    Decimal  @default(0)
+  infantPrice   Decimal  @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([tourId, departureDate])
+}
+
+model TourItinerary {
+  id     String @id @default(uuid())
+  tourId String
+  tour   Tour   @relation(fields: [tourId], references: [id], onDelete: Cascade)
+
+  dayNumber   Int     @default(1) // Day 1, Day 2, etc.
+  orderIndex  Int     @default(0) // Sequence within the day
+  title       String // e.g., "Visit Marble Mountain"
+  description String? @db.Text
+  timeSlot    String? // e.g., "08:30 AM - 10:00 AM"
+  location    String? // Destination name
+  imageUrl    String? // Item thumbnail (picked from backend uploads)
+  mapQuery    String? // Location / query for the Google Maps embed
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tourId, dayNumber, orderIndex])
+}
+
+// Tour slideshow image folder — generated automatically when a tour is created.
+model TourGallery {
+  id         String   @id @default(uuid())
+  tourId     String
+  tour       Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  url        String
+  storageKey String   @unique
+  sortIndex  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([tourId, sortIndex])
+}
+
+model TransportationProvider {
+  id          String       @id @default(uuid())
+  name        String
+  // Company-owned fleet (Company Fleet): the company's own vehicles/guides are
+  // internal resources, always priced at 0 VND and preferred by auto-assign
+  // ahead of third-party providers.
+  isCompany   Boolean      @default(false)
+  assignmentMode ProviderAssignmentMode @default(MANUAL)
+  users       User[]
+  vehicles    Vehicle[]
+  routePrices RoutePrice[]
+  assignments Assignment[]
+}
+
+model Vehicle {
+  id          String                 @id @default(uuid())
+  plateNumber String
+  capacity    Int?                   @default(12)
+  brand       String?
+  providerId  String
+  provider    TransportationProvider @relation(fields: [providerId], references: [id])
+  assignments Assignment[]
+  routePrices RoutePrice[]
+}
+
+model RoutePrice {
+  id         String                 @id @default(uuid())
+  tourId     String
+  tour       Tour                   @relation(fields: [tourId], references: [id])
+  providerId String
+  provider   TransportationProvider @relation(fields: [providerId], references: [id])
+  vehicleId  String
+  vehicle    Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  price      Decimal
+
+  @@unique([tourId, providerId, vehicleId])
+}
+
+// ─── BOOKING & ASSIGNMENT ────────────────────────────────────────────
+model Booking {
+  id         String @id @default(uuid())
+  bookingRef String @unique
+
+  channel BookingProvider @default(MANUAL)
+  status  BookingStatus   @default(PENDING)
+  tourId  String?
+  tour    Tour?           @relation(fields: [tourId], references: [id])
+
+  // Origin / confirmation code (upsert key per .md: source + confirmationCode)
+  source           String?
+  confirmationCode String?
+
+  address       String?
+  latitude      Float?
+  longitude     Float?
+  startingDate  DateTime?
+  departureTime String? // Chosen daily slot, e.g. "08:00"
+
+  customerName String?
+  hotelName    String
+  hotelId      String?
+  hotel        Hotel?  @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+  // Hotel commission rate snapshot (percent) taken when the booking is linked.
+  hotelCommissionPercent Decimal? @db.Decimal(5, 2)
+  phone        String
+  mail         String?
+  totalPax     Int            @default(0)
+  paxDetail    String?
+  tourType     TourType?
+  tourName     String?
+  payment      PaymentStatus? @default(PAID)
+
+  // Customer money
+  customerUserId         String?
+  customerUser           User?            @relation("CustomerBookings", fields: [customerUserId], references: [id], onDelete: SetNull)
+  paymentMethod          PaymentMethod?
+  payLater               Boolean          @default(false)
+  paymentDueAt           DateTime?
+  paymentNote            String?          @db.Text
+  totalAmount            Decimal?         @db.Decimal(12, 2)
+  currency               String           @default("VND")
+  paymentCollectedAt     DateTime?
+  paymentCollectedById   String?
+  paymentCollectedByName String?
+  paymentConfirmedAt     DateTime?
+  paymentConfirmedById   String?
+  paymentConfirmedByName String?
+  payments               BookingPayment[]
+  hotelCommissionPayout  HotelCommissionPayout?
+
+  // Booking-confirmation "template" email sent to the tourist through the
+  // dedicated TEMPLATE_MAIL_* SMTP mailbox (not the TripAdvisor ingest mailbox).
+  // Null = not sent yet; set atomically as the send claim.
+  confirmationEmailSentAt DateTime?
+
+  // Pre-pickup reminder email sent to this customer (per booking so a failed
+  // send can be retried for just that guest).
+  pickupReminderSentAt DateTime?
+
+  // Secure resume/view token for anonymous guest bookings (PayPal only).
+  // Returned once at creation and included in the confirmation/resume link.
+  guestAccessToken          String?   @unique
+  guestAccessTokenExpiresAt DateTime?
+
+  // Booking created after the dispatch cutoff for an already-sealed date.
+  // It waits on a WAITING_LIST bus until an operator places it on a real bus;
+  // the confirmation mail is held until then.
+  lateBooking Boolean @default(false)
+
+  isNoShow     Boolean @default(false)
+  noShowReason String?
+
+  // Dynamic catch-all for provider-specific fields parsed from the source email
+  // (productBookingRef, extBookingRef, supplier, soldBy, bookingChannel, rate,
+  //  guidedLanguages, extras, inclusions, externalTicketRefs, totalcost...).
+  // Stored verbatim so new template fields "fit" without a schema change.
+  extra Json?
+
+  // Internal note for this booking (dietary needs, pickup point, collect/refund instructions...)
+  notes     String?  @db.Text
+  rawDataId String?  @unique
+  rawData   RawData? @relation("BookingOrigin", fields: [rawDataId], references: [id])
+
+  // Every email about this booking: the origin, the amendments, the
+  // cancellations (RawData.linkedBookingId). Which of them changed the
+  // booking is decided by RawData.action / RawData.outcome.
+  emails RawData[] @relation("BookingEmails")
+
+  assignmentId String?
+  assignment   Assignment? @relation(fields: [assignmentId], references: [id])
+  paxSequence  Int         @default(0) // Used for drag-and-drop passenger ordering on the bus
+
+  // Private group: one representative parent booking + one child booking per bus.
+  parentBookingId String?
+  parentBooking   Booking?  @relation("BookingGroup", fields: [parentBookingId], references: [id], onDelete: Cascade)
+  childBookings   Booking[] @relation("BookingGroup")
+
+  settlements Settlement[]
+
+  // Provenance record when a passenger is dragged onto another bus (keeps the red colour / "MOVED from" tag)
+  movedFromBusId   String?
+  movedFromBus     Assignment? @relation("MovedFromBus", fields: [movedFromBusId], references: [id], onDelete: SetNull)
+  movedFromBusCode String? // Kept even when an emptied source bus is deleted
+
+  createdWho String? // Who created the booking: user name or "Pub-Sub System"
+
+  // Date of the source email that last wrote this booking (ordering guard:
+  // an older email must never overwrite newer state). Null = unknown/manual.
+  emailDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([source, confirmationCode])
+  @@index([assignmentId, paxSequence])
+  @@index([customerUserId])
+  @@index([payment, payLater])
+  @@index([parentBookingId])
+  @@index([hotelId])
+}
+
+model BookingPayment {
+  id        String  @id @default(uuid())
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  amount    Decimal             @db.Decimal(12, 2)
+  currency  String              @default("VND")
+  method    PaymentMethod
+  payerType PayerType           @default(CUSTOMER)
+  status    PaymentRecordStatus @default(PENDING)
+
+  // PayPal (or another gateway) tracking. Order/capture ids are unique to make
+  // capture and webhook handling idempotent.
+  provider          String?
+  providerOrderId   String?  @unique
+  providerCaptureId String?  @unique
+  providerAmount    Decimal? @db.Decimal(12, 2)
+  providerCurrency  String?
+  exchangeRate      Decimal? @db.Decimal(14, 4)
+
+  grossAmount      Decimal? @db.Decimal(12, 2)
+  commissionAmount Decimal? @db.Decimal(12, 2)
+
+  paidAt DateTime?
+
+  createdById     String?
+  createdBy       User?   @relation("BookingPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedById   String?
+  confirmedByName String?
+  note            String? @db.Text
+  rawPayload      Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bookingId, status])
+  @@index([provider, status])
+}
+
+model Assignment {
+  id            String    @id @default(uuid())
+  code          String? // Display name for the bus/vehicle (e.g. "Bus 01", "29-seat coach")
+  bookings      Booking[]
+  // Passengers that were dragged from this bus onto another one (Booking.movedFromBus)
+  movedBookings Booking[] @relation("MovedFromBus")
+
+  // Trip start and end times (supports both 1-day and multi-day tours)
+  startDate DateTime
+  endDate   DateTime
+
+  // ── Key trip details (auto-aggregated from bookings during auto-assign) ──
+  tourName     String? // Main tour name for this trip
+  tourType     TourType? // PRIVATE_TOUR / GROUP_TOUR
+  durationDays Int? // Tour length in days (from Tour.durationDays)
+  totalPax     Int       @default(0) // Total pax for the trip (auto-aggregated from bookings)
+  pickupInfo   Json? // [{ bookingRef, customerName, pickup, totalPax, latitude, longitude }]
+  latitude     Float? // Centroid of all pickup points, used for the map
+  longitude    Float?
+
+  vehicleId  String?
+  vehicle    Vehicle?                @relation(fields: [vehicleId], references: [id])
+  providerId String?
+  provider   TransportationProvider? @relation(fields: [providerId], references: [id])
+
+  driverId String?
+  driver   User?   @relation("DriverAssignment", fields: [driverId], references: [id])
+  guideId  String?
+  guide    User?   @relation("GuideAssignment", fields: [guideId], references: [id])
+
+  // Person responsible for verifying this trip's guide report (admin / office)
+  reportVerifierId String?
+  reportVerifier   User?   @relation("ReportVerifier", fields: [reportVerifierId], references: [id])
+
+  executionMode          AssignmentExecutionMode @default(COMPANY_GUIDED)
+  partnerId              String?
+  partner                PartnerAgency?          @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  partnerStatus          PartnerHandoffStatus?
+  partnerContractRef     String?
+  partnerAmount          Decimal?                @db.Decimal(14, 2)
+  partnerCurrency        String?                 @default("VND")
+  partnerMoneyFlow       PartnerMoneyFlow?
+  partnerConfirmedById   String?
+  partnerConfirmedByName String?
+  partnerConfirmedAt     DateTime?
+  partnerReturnedAt      DateTime?
+  partnerReturnNote      String?                 @db.Text
+
+  settlements  Settlement[]
+  paymentLines PaymentPeriodLine[]
+
+  // Private group ref (parent booking ref) for board/queue grouping.
+  groupRef String?
+
+  // ─── Transportation provider request (third-party driver + vehicle) ──
+  providerRequestStatus TransportRequestStatus @default(NOT_REQUIRED)
+  providerRequestedAt   DateTime?
+  providerViewedAt      DateTime?
+  providerRespondedAt   DateTime?
+  providerDeadline      DateTime?
+  providerWarningAt     DateTime?
+  providerRequestNote   String?                @db.Text
+  providerResponseNote  String?                @db.Text
+  providerDeclineReason String?                @db.Text
+  providerRequestedById String?
+  providerAssignedById  String?
+
+  status        AssignmentStatus @default(PENDING)
+  origin        AssignmentOrigin @default(MANUAL)
+  sequenceIndex Int              @default(0)
+  priceOverride Decimal?
+  tripNotes     String?          @db.Text
+  createdWho    String? // Who created the assignment: user name or "Auto-Assign System"
+
+  // Customer pre-pickup reminder
+  pickupReminderMode       PickupReminderMode @default(AUTO)
+  pickupReminderLastSentAt DateTime?
+
+  // Guide assignment confirmation (email notification + portal confirm/decline)
+  guideConfirmationRequestedAt DateTime?
+  guideConfirmationEmailSentAt DateTime?
+  guideConfirmedAt             DateTime?
+  guideDeclinedAt              DateTime?
+  guideDeclineReason           String?   @db.Text
+
+  tourReport TourReport?
+
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  PartnerPayment PartnerPayment?
+
+  @@index([status, sequenceIndex])
+  @@index([startDate, endDate]) // Optimises availability queries filtered by date range
+  @@index([groupRef])
+  @@index([providerId, providerRequestStatus])
+  @@index([providerRequestStatus, providerDeadline])
+}
+
+// ─── TOUR REPORT (guide reports after the tour finishes) ──────────────────
+model TourReport {
+  id           String     @id @default(uuid())
+  assignmentId String     @unique
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  // Submitter (the trip's main guide, or OFFICE acting on their behalf)
+  submittedById   String?
+  submittedByName String?
+  submittedAt     DateTime @default(now())
+
+  // Tour report content
+  actualPax   Int?
+  pickupNotes String?  @db.Text
+  distanceKm  Float?
+  fuelCost    Decimal?
+  tollParking Decimal?
+  notes       String?  @db.Text
+
+  status     TourReportStatus @default(SUBMITTED)
+  sourceType TourReportSource @default(GUIDE_REPORT)
+
+  // Verified by Admin / manager
+  verifiedById      String?
+  verifiedByName    String?
+  verifiedAt        DateTime?
+  verificationNotes String?   @db.Text
+
+  // Who finalized the trip (Confirm finished): real name of the acting user.
+  finalizedById   String?
+  finalizedByName String?
+  finalizedAt     DateTime?
+
+  // ─── Accounting Room: money lock ──────────────────────────────────────
+  // settlementFlow + netAmount are LOCKED when Accounting verifies, then immutable.
+  // Cash direction is derived from the Settlement rows, never set by hand.
+  settlementFlow        FeeFlowType?
+  netAmount             Decimal?
+  moneyVerifiedById     String?
+  moneyVerifiedBy       User?        @relation("MoneyVerifiedBy", fields: [moneyVerifiedById], references: [id])
+  moneyVerifiedByName   String?
+  moneyVerifiedAt       DateTime?
+  moneyVerificationNote String?      @db.Text
+
+  // The person RECEIVING money for this trip (guide or driver), fixed at verify time.
+  // Required: one trip has only one net amount. Without storing it, both the guide
+  // and the driver would see that amount and could both export a period → paid twice.
+  moneyPayableToId String?
+  moneyPayableTo   User?           @relation("MoneyPayableTo", fields: [moneyPayableToId], references: [id])
+  moneyPayeeType   MoneyPayeeType?
+  moneyPartnerId   String?
+  moneyPartner     PartnerAgency?  @relation("PartnerMoneyPayee", fields: [moneyPartnerId], references: [id], onDelete: SetNull)
+
+  // Accounting reviews then clicks Verify or Reject. Reject → notify the submitter
+  // to check again; the trip leaves the queue until it is resubmitted.
+  moneyRejectedAt      DateTime?
+  moneyRejectedById    String?
+  moneyRejectedByName  String?
+  moneyRejectionReason String?   @db.Text
+
+  // Receipt / evidence photos the guide took after the tour. [{ name, url, uploadedAt }].
+  // From upload until Admin verification, everything stays in "pending verification" state.
+  evidenceImages Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([finalizedAt])
+  @@index([moneyVerifiedAt])
+  @@index([moneyPayableToId])
+  @@index([sourceType])
+}
+
+model PartnerAgency {
+  id              String           @id @default(uuid())
+  name            String           @unique
+  contactName     String?
+  phone           String?
+  email           String?
+  address         String?
+  note            String?          @db.Text
+  isActive        Boolean          @default(true)
+  assignments     Assignment[]
+  tourReports     TourReport[]     @relation("PartnerMoneyPayee")
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  partnerPayments PartnerPayment[]
+
+  @@index([isActive, name])
+}
+
+// Locked outsourced-partner payout. Created by Accounting when the partner
+// money is verified; it is separate from crew PaymentPeriod rows.
+model PartnerPayment {
+  id               String               @id @default(uuid())
+  assignmentId     String               @unique
+  assignment       Assignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  partnerId        String
+  partner          PartnerAgency        @relation(fields: [partnerId], references: [id])
+  amount           Decimal              @db.Decimal(14, 2)
+  currency         String               @default("VND")
+  moneyFlow        PartnerMoneyFlow
+  tourName         String?
+  tourDate         DateTime
+  note             String?              @db.Text
+  status           PartnerPaymentStatus @default(LOCKED)
+  lockedAt         DateTime             @default(now())
+  lockedById       String?
+  lockedByName     String?
+  paidAt           DateTime?
+  paidById         String?
+  paidByName       String?
+  paymentMethod    PaymentMethod?
+  paymentReference String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([partnerId, paidAt])
+  @@index([status])
+}
+
+enum HotelCommissionPayoutStatus {
+  PAID
+}
+
+model HotelCommissionPayout {
+  id               String                      @id @default(uuid())
+  bookingId        String                      @unique
+  booking          Booking                     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  hotelId          String
+  hotel            Hotel                       @relation(fields: [hotelId], references: [id])
+  amount           Decimal                     @db.Decimal(14, 2)
+  currency         String                      @default("VND")
+  commissionPercent Decimal                    @db.Decimal(5, 2)
+  tourName         String?
+  tourDate         DateTime?
+  note             String?                     @db.Text
+  status           HotelCommissionPayoutStatus @default(PAID)
+  paidAt           DateTime                    @default(now())
+  paidById         String?
+  paidByName       String?
+  paymentMethod    PaymentMethod?
+  paymentReference String?
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+
+  @@index([hotelId, paidAt])
+  @@index([status])
+}
+
+// ─── ACCOUNTING ROOM: settlements & payment periods ───────────────────
+// Model: a money entry belongs to a trip (Assignment) and/or a booking.
+// Accounting verifies a trip → locks netAmount (immutable) → exports a payment
+// period per person (guide or driver). Each period keeps the original detail
+// lines (PaymentPeriodLine) so an exported statement never changes its numbers later.
+
+model SettlementCategory {
+  id          String       @id @default(uuid())
+  code        String       @unique
+  name        String
+  flowType    FeeFlowType
+  isSystem    Boolean      @default(false)
+  settlements Settlement[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Settlement {
+  id     String  @id @default(uuid())
+  amount Decimal // Always positive. Direction is decided by category.flowType.
+  note   String?
+
+  assignmentId String?
+  assignment   Assignment? @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  bookingId    String?
+  booking      Booking?    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  categoryId String?
+  category   SettlementCategory? @relation(fields: [categoryId], references: [id])
+
+  createdById   String
+  createdBy     User     @relation("SettlementCreatedBy", fields: [createdById], references: [id])
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Immutable once the trip's money is locked. If a mistake is made, create a
+  // reversal row — never edit or delete the original.
+  reversesId String?     @unique
+  reverses   Settlement? @relation("SettlementReversal", fields: [reversesId], references: [id])
+  reversedBy Settlement? @relation("SettlementReversal")
+
+  @@index([assignmentId])
+  @@index([bookingId])
+  @@index([categoryId])
+}
+
+enum PayeeType {
+  TRANSPORT_PROVIDER // Third-party transport provider (template groups many drivers under one provider)
+  COMPANY_GUIDE // In-house guide
+  COMPANY_DRIVER // In-house driver
+  FREELANCE // Freelance driver + freelance guide
+}
+
+model PaymentPeriod {
+  id        String    @id @default(uuid())
+  personId  String // userId (guide/driver) or providerId (third-party transport provider)
+  payeeType PayeeType @default(COMPANY_GUIDE) // Payee group, decides how periods are grouped
+  payeeName String? // Name snapshot taken at export time
+  fromDate  DateTime
+  toDate    DateTime
+
+  tourCount              Int     @default(0)
+  personReturnsToCompany Decimal @default(0) // Trip creator owes the company
+  companyReturnsToPerson Decimal @default(0) // Company owes the trip creator
+  totalNet               Decimal // = personReturnsToCompany - companyReturnsToPerson
+  note                   String? @db.Text
+
+  createdById   String
+  createdBy     User     @relation("PeriodCreatedBy", fields: [createdById], references: [id])
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  // Actual payout confirmation (separate from the export watermark).
+  paidAt           DateTime?
+  paidById         String?
+  paidByName       String?
+  paymentMethod    PaymentMethod?
+  paymentReference String?
+
+  // Period was VOIDED because it was wrong. Never hard-deleted — money data must
+  // remain for reconciliation. All logic (watermark, dedupe, history) skips voided periods.
+  voidedAt     DateTime?
+  voidedById   String?
+  voidedByName String?
+  voidReason   String?   @db.Text
+
+  lines PaymentPeriodLine[]
+
+  @@index([personId, toDate])
+  @@index([createdAt])
+}
+
+// A FROZEN detail line of a period. Never recalculated from live data: if a
+// tour/booking is edited later, an already exported statement keeps its old numbers.
+model PaymentPeriodLine {
+  id       String        @id @default(uuid())
+  periodId String
+  period   PaymentPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  payableToId  String
+  payableTo    User       @relation("LinePayableTo", fields: [payableToId], references: [id])
+
+  tourName  String?
+  tourDate  DateTime
+  netAmount Decimal
+  flow      FeeFlowType
+  note      String?
+
+  @@unique([periodId, assignmentId])
+  @@index([assignmentId])
+  @@index([payableToId])
+}
+
+// ─── UTILS & PUB/SUB MAILBOX ──────────────────────────────────────────
+
+model GmailAccount {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  lastHistoryId   String
+  watchExpiration DateTime
+  refreshToken    String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model RawData {
+  id          String   @id @default(uuid())
+  sourceId    String   @unique
+  payload     Json
+  status      String
+  payloadHash String?
+  email       String?
+  templateTag String? // 'airbnb' | 'booking-com' | 'getyourguide' | 'viator' | 'website' | 'unknown' — tag from the ingest step (header match)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // What the EMAIL is: CREATE (a new booking / a re-sent confirmation) |
+  // MODIFY (an amendment — same reference, changed details) | CANCEL.
+  // Separate from `status`, which stays the processing lifecycle
+  // (pending → parsed | unparsed | parse_failed) and guards the replay.
+  action String?
+
+  // What the SYSTEM did with it: CREATED | UPDATED | CANCELLED |
+  // UNCHANGED (a known booking, nothing to change) | SKIPPED (ignored).
+  outcome String?
+
+  // The booking this email is about — the origin email, the amendment or the
+  // cancellation all point at it.
+  linkedBookingId String?
+  linkedBooking   Booking? @relation("BookingEmails", fields: [linkedBookingId], references: [id])
+
+  // Set when this email ORIGINATED the booking (the inverse of
+  // Booking.rawData). An amendment never touches it.
+  booking Booking? @relation("BookingOrigin")
+
+  @@index([payloadHash])
+}
+
+model Coordinate {
+  id         String   @id @default(uuid())
+  hotelName  String
+  starRating String?
+  address    String   @unique
+  coordinate String?
+  latitude   Float
+  longitude  Float
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([latitude, longitude])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  entityType String
+  entityId   String
+  action     String
+  beforeData Json?
+  afterData  Json?
+  changedBy  String?
+  user       User?    @relation(fields: [changedBy], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ─── AUTH ACTIVITY ──────────────────────────────────────────────────
+// Records authentication events (sign-in / sign-out / failure), kept separate from the audit log.
+model AuthActivity {
+  id           String        @id @default(uuid())
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventType    String
+  authProvider AuthProvider?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([createdAt])
+}
+
+// ─── DRIVE (personal storage, Google Drive style) ──────────────────────
+// userId nullable + SetNull: when a user is deleted, their drive and avatar
+// folders are kept (not deleted).
+model DriveFolder {
+  id        String        @id @default(uuid())
+  userId    String?
+  user      User?         @relation("UserDriveFolders", fields: [userId], references: [id], onDelete: SetNull)
+  parentId  String?
+  parent    DriveFolder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  DriveFolder[] @relation("FolderTree")
+  files     DriveFile[]
+  name      String
+  kind      String        @default("folder") // "root" | "avatar" | "folder"
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([userId, parentId])
+}
+
+model DriveFile {
+  id         String      @id @default(uuid())
+  userId     String?
+  user       User?       @relation("UserDriveFiles", fields: [userId], references: [id], onDelete: SetNull)
+  folderId   String
+  folder     DriveFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  name       String
+  mimeType   String?
+  size       Int
+  storageKey String      @unique // Relative path under backend/uploads/drive
+  createdAt  DateTime    @default(now())
+
+  @@index([userId, folderId])
+}
+
+// ─── NOTIFICATIONS & PUSH SUBSCRIPTIONS ──────────────────────────────
+
+enum NotificationType {
+  ASSIGNED // Assigned to a trip
+  TRANSFERRED // Trip changed bus / position
+  CANCELED // Passenger cancelled / trip cancelled
+  REPORT_VERIFIED // Tour report confirmed
+  REPORT_REJECTED // Tour report rejected
+  MONEY_REJECTED // Accounting returned the money sheet for re-checking
+  MONEY_VERIFIED // Accounting locked the trip's money
+  LEAVE_REQUESTED // Staff requested leave — needs Admin approval
+  LEAVE_APPROVED // Admin approved the leave request
+  LEAVE_REJECTED // Admin rejected the leave request
+  GENERAL // General notification
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType @default(GENERAL)
+  title     String
+  body      String           @db.Text
+  data      Json? // Extra payload (assignmentId, bookingId, ...)
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String // FCM registration token
+  userAgent String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, endpoint])
+}
