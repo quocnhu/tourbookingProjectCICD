@@ -144,16 +144,20 @@ In Jenkins: **Manage Jenkins → Credentials → System → Global credentials**
 
 | ID | Type | Used by |
 |---|---|---|
-| `dockerhub-token` | Secret text | app pipeline (push + retention) |
+| `dockerhub-token` | Secret text | app + infra pipelines |
 | `booking-backend-env` | Secret file | app pipeline (`app.env`) |
 | `booking-google-service-account` | Secret file | app pipeline (Google JSON) |
+| `booking-postgres-password` | Secret text | infra pipeline |
+| `booking-redis-password` | Secret text | infra pipeline |
+| `booking-jenkins-admin-password` | Secret text | infra pipeline |
+| `booking-webhook-token` | Secret text | infra pipeline |
+| `booking-seed-admin-password` | Secret text | infra pipeline |
 
-The infrastructure secret files (`BOOKING_SECRETS_DIR/booking-infra/*`) are
-bootstrap-only and created by `deploy-infra.sh` or manually. The infra pipeline
-uses the existing runtime files; it does not rewrite infrastructure secrets.
-
-The app pipeline writes the two file credentials into
-`$BOOKING_SECRETS_DIR/backend/` before migrating and deploying.
+The app pipeline writes `backend/app.env` and the Google JSON into
+`$BOOKING_SECRETS_DIR/backend/` before migrating and deploying. The infra
+pipeline writes the `booking-infra/*` secret files into
+`$BOOKING_SECRETS_DIR/booking-infra/` before validating and deploying.
+`deploy-infra.sh` can still bootstrap them manually for a first-time setup.
 
 ### 2. Create both jobs
 
@@ -203,10 +207,11 @@ Push to `main` on the central repository. Jenkins checks out the repo and:
 7. smoke tests both services and prunes old images.
 
 **Infrastructure pipeline (`booking-infra-ci`)**
-1. validates `booking-infra/compose.yaml` and the shell scripts,
-2. builds the nginx and Jenkins images,
-3. updates PostgreSQL, Redis, nginx and certbot,
-4. runs infrastructure health checks.
+1. writes the infrastructure secret files from Jenkins credentials,
+2. validates `booking-infra/compose.yaml` and the shell scripts,
+3. builds the nginx and Jenkins images,
+4. updates PostgreSQL, Redis, nginx and certbot,
+5. runs infrastructure health checks.
 
 It does not recreate Jenkins. Run `deploy-infra.sh` manually when the Jenkins
 image or Jenkins service configuration changes. Neither pipeline recreates

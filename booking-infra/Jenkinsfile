@@ -59,6 +59,21 @@ pipeline {
       }
 
       stages {
+        stage('Prepare infrastructure secrets') {
+          steps {
+            withCredentials([
+              string(credentialsId: 'booking-postgres-password', variable: 'POSTGRES_PASSWORD'),
+              string(credentialsId: 'booking-redis-password', variable: 'REDIS_PASSWORD'),
+              string(credentialsId: 'booking-jenkins-admin-password', variable: 'JENKINS_ADMIN_PASSWORD'),
+              string(credentialsId: 'booking-webhook-token', variable: 'BOOKING_WEBHOOK_TOKEN'),
+              string(credentialsId: 'booking-seed-admin-password', variable: 'SEED_ADMIN_PASSWORD'),
+              string(credentialsId: 'dockerhub-token', variable: 'DOCKERHUB_TOKEN')
+            ]) {
+              sh './booking-infra/scripts/ci/prepare-infra-secrets.sh'
+            }
+          }
+        }
+
         stage('Validate infrastructure') {
           steps {
             sh './booking-infra/scripts/ci/test.sh infra'
