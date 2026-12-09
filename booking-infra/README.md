@@ -294,11 +294,13 @@ root `Jenkinsfile` and single `booking-ci` job are replaced by
 `Jenkinsfile.backend`, `Jenkinsfile.frontend`, `booking-backend-ci`, and
 `booking-frontend-ci`.
 
-On an existing server, after deploying the new version:
+On an existing server, before the first new app deploy, remove the containers
+from the old combined app project:
 
 ```bash
-cd "$BOOKING_DEPLOY_DIR"
-docker compose -p booking-app down
+cd /srv/booking/src/booking/booking-infra
+./scripts/remove-legacy-app.sh
 ```
 
-That stops the old combined app project. It does not delete volumes.
+That removes only the old `booking-app` project containers. It does not delete
+volumes or the database.
