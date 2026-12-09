@@ -3,46 +3,44 @@
 Infrastructure stack for the booking project: PostgreSQL, Redis, nginx,
 certbot (Let's Encrypt), db-init, and Jenkins.
 
-Application code lives in `../application/` and the two application Compose
-files live in `../deployment/`.
+The repository now has exactly two Compose files:
 
 ```text
 booking project/
 ├── application/
 │   ├── backend/             # NestJS (own .env.local / .env.production)
 │   ├── frontend/            # Next.js (own .env.local / .env.production)
-│   └── Jenkinsfile          # one app pipeline (backend + frontend)
-├── booking-infra/           # this folder
+│   ├── compose.yaml         # backend + frontend
+│   └── Jenkinsfile          # job: booking-app-ci
+├── booking-infra/
 │   ├── compose.yaml         # postgres, redis, nginx, certbot, db-init, jenkins
+│   ├── Jenkinsfile          # job: booking-infra-ci
 │   ├── certbot/
 │   ├── db-init/
 │   ├── jenkins/
 │   ├── nginx/
 │   ├── redis/
-│   ├── scripts/
-│   └── Jenkinsfile          # one infrastructure pipeline
-├── deployment/
-│   ├── compose.backend.yaml
-│   ├── compose.frontend.yaml
-│   └── .env.example
+│   └── scripts/
+└── secrets/                 # runtime only, gitignored, never committed
 ```
 
-There is **no `secrets/` folder in Git**. Secrets are runtime files under
-`BOOKING_SECRETS_DIR` (default `/srv/booking/src/booking/secrets` on the
-server), created by Jenkins credentials or manually. `BOOKING_SECRETS_DIR` is
-gitignored and must be mode `700`; files must be mode `600`.
+There is **no `deployment/` folder and no `secrets/` folder in Git**. Runtime
+secrets live under `BOOKING_SECRETS_DIR`, are created by Jenkins credentials or
+manually, and must be mode `700` for directories and `600` for files.
 
 ## Two Jenkins pipelines
 
 | Jenkins job | Jenkinsfile | What it does |
 |---|---|---|
 | `booking-app-ci` | `application/Jenkinsfile` | tests, builds, pushes and deploys backend + frontend, runs migrations, smoke tests, image retention |
-| `booking-infra-ci` | `booking-infra/Jenkinsfile` | validates, builds and updates postgres, redis, nginx and certbot |
+| `booking-infra-ci` | `booking-infra/Jenkinsfile` | validates, builds and updates PostgreSQL, Redis, nginx and certbot |
 
-The app pipeline always runs both services. The infra pipeline skips its work
-unless something under `booking-infra/` changed; use its `FORCE_BUILD` parameter
-to run it manually. The infra pipeline does not recreate Jenkins itself — run
-`deploy-infra.sh` on the host when the Jenkins image/config changes.
+The app pipeline runs both services from `application/compose.yaml`. The infra
+pipeline skips its work unless `booking-infra/` changed; use its `FORCE_BUILD`
+parameter to run it manually. The infra pipeline does not recreate Jenkins
+itself — run `deploy-infra.sh` on the host when the Jenkins image/config changes.
+
+Both pipelines use the same GitHub webhook token.
 
 ## Server layout
 
@@ -52,28 +50,28 @@ Recommended server layout:
 /srv/booking/src/booking/
 ├── application/
 │   ├── backend/
-│   └── frontend/
+│   ├── frontend/
+│   ├── compose.yaml
+│   └── Jenkinsfile
 ├── booking-infra/
-├── deployment/              # BOOKING_DEPLOY_DIR (Jenkins-writable)
-├── secrets/                 # BOOKING_SECRETS_DIR (mode 700, gitignored)
-│   ├── booking-infra/
-│   └── backend/
-├── application/Jenkinsfile  # job: booking-app-ci
-└── booking-infra/Jenkinsfile # job: booking-infra-ci
+│   ├── compose.yaml
+│   └── Jenkinsfile
+└── secrets/                 # BOOKING_SECRETS_DIR (mode 700, gitignored)
+    ├── booking-infra/
+    └── backend/
 ```
 
 Non-secret configuration is declared in the Compose files. `booking-infra/.env`
-contains only deployment paths, domains, and paths for the runtime secrets.
+contains only deployment paths and the location of the runtime secrets.
 
 ## Prerequisites
 
 - Docker Engine + Compose plugin on the host.
 - DNS `A` records for `APP_DOMAIN` and `WWW_DOMAIN` pointing at the host.
 - Ports `80` and `443` reachable from the internet for certbot HTTP-01.
-- The central GitHub repository contains `application/`, `booking-infra/`,
-  `deployment/`, and the two Jenkinsfiles.
-- Jenkins can read/write `BOOKING_DEPLOY_DIR` and `BOOKING_SECRETS_DIR`, and
-  read `BOOKING_INFRA_DIR`.
+- The central GitHub repository contains `application/`, `booking-infra/`, and
+  the two Jenkinsfiles.
+- Jenkins can read/write `BOOKING_SECRETS_DIR` and read `BOOKING_INFRA_DIR`.
 
 If the host is not publicly reachable, certbot HTTP-01 will not work; nginx
 keeps the self-signed certificate.
@@ -87,12 +85,11 @@ chmod 600 .env
 # edit .env: domain, certbot email, repo URL, and these paths:
 #   BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
 #   BOOKING_INFRA_DIR=/srv/booking/src/booking/booking-infra
-#   BOOKING_APP_SOURCE_DIR=/srv/booking/src/booking/deployment
-#   BOOKING_DEPLOY_DIR=/srv/booking/src/booking/deployment
 ```
 
 Create the runtime secrets directory. `deploy-infra.sh` can bootstrap the
-infra secret files from environment variables, or you can create them directly:
+infrastructure secret files from environment variables, or you can create them
+directly:
 
 ```bash
 export BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
@@ -126,10 +123,9 @@ cd /srv/booking/src/booking/booking-infra
 `deploy-infra.sh`:
 
 - creates `BOOKING_SECRETS_DIR` and the required subdirectories,
-- syncs `deployment/compose.backend.yaml`, `deployment/compose.frontend.yaml`,
-  `.env.example`, and `README.md` into `BOOKING_DEPLOY_DIR` when different,
 - builds nginx and Jenkins,
-- starts postgres, redis, nginx, certbot, Jenkins, and waits for health.
+- starts PostgreSQL, Redis, nginx, certbot, and Jenkins,
+- waits for the stack to become healthy.
 
 nginx initially serves a self-signed certificate; certbot obtains the real
 certificate and nginx reloads automatically.
@@ -192,9 +188,6 @@ or the `GITHUB_TOKEN` environment variable. The webhook URL is:
 https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<booking_webhook_token>
 ```
 
-Both pipelines use the same token. The app pipeline always runs; the infra
-pipeline skips unless `booking-infra/` files changed.
-
 ## Daily deployment
 
 Push to `main` on the central repository. Jenkins checks out the repo and:
@@ -204,13 +197,12 @@ Push to `main` on the central repository. Jenkins checks out the repo and:
 2. compiles the frontend (production build) as its test,
 3. builds and pushes both images,
 4. writes runtime secrets from Jenkins credentials,
-5. syncs the deployment Compose files,
-6. runs `prisma migrate deploy`,
-7. deploys the backend, then the frontend,
-8. smoke tests both services and prunes old images.
+5. runs `prisma migrate deploy`,
+6. deploys backend + frontend from `application/compose.yaml`,
+7. smoke tests both services and prunes old images.
 
 **Infrastructure pipeline (`booking-infra-ci`)**
-1. validates the Compose configuration and shell scripts,
+1. validates `booking-infra/compose.yaml` and the shell scripts,
 2. builds the nginx and Jenkins images,
 3. updates PostgreSQL, Redis, nginx and certbot,
 4. runs infrastructure health checks.
@@ -221,7 +213,7 @@ PostgreSQL, Redis, nginx, certbot, or Jenkins from the app pipeline.
 
 ## Local development
 
-Local development does not use the Docker deployment stack:
+Local development does not use the deployment stack:
 
 ```bash
 cd application/backend
@@ -232,8 +224,20 @@ npm run dev
 ```
 
 Each app keeps its own `.env.local` / `.env.production` under its own folder.
-These are gitignored. The deployment Compose files only need the runtime
-`BOOKING_SECRETS_DIR/backend/app.env` when running containers locally.
+These are gitignored.
+
+To run the app containers locally, the infra stack must already be up and the
+runtime secrets must exist:
+
+```bash
+cd application
+docker compose -f compose.yaml config
+docker compose -f compose.yaml pull backend frontend
+docker compose -f compose.yaml up -d --wait backend frontend
+```
+
+Do not run `docker compose down -v`; it deletes PostgreSQL, Redis, uploads,
+certificates, and Jenkins data.
 
 ## Images and retention
 
@@ -244,7 +248,7 @@ application/backend/Dockerfile
 application/frontend/Dockerfile
 ```
 
-Each pipeline builds `latest` and `build-<N>` but deploys `build-<N>`.
+The app pipeline builds `latest` and `build-<N>` but deploys `build-<N>`.
 Retention keeps the newest `KEEP_IMAGE_VERSIONS` build tags locally and on
 Docker Hub (default `3`), plus `latest`.
 
@@ -276,26 +280,20 @@ certificates, and Jenkins data.
 - Keep `BOOKING_SECRETS_DIR` and its subdirectories at mode `700`; files at
   mode `600`.
 - Jenkins runs as UID `1000` inside its container. Make sure it can write
-  `$BOOKING_SECRETS_DIR` and read/write `$BOOKING_DEPLOY_DIR` (use `chown`
-  or ACLs when the host user differs). It only needs to read
-  `$BOOKING_INFRA_DIR`.
+  `$BOOKING_SECRETS_DIR` (use `chown` or ACLs when the host user differs). It
+  only needs to read `$BOOKING_INFRA_DIR`.
 - Jenkins has the host Docker socket and is therefore root-equivalent; keep it
   LAN-only or behind a VPN.
 - Docker Hub authentication comes from the Jenkins `dockerhub-token`
   credential, not from a mounted host Docker config.
-- Never commit `.env` files, `BOOKING_SECRETS_DIR`, or `deployment/.env`.
+- Never commit `.env` files or `BOOKING_SECRETS_DIR`.
 
 ## Migrating from the old layout
 
-The old `booking-app/` folder is gone. Its two app stores are now:
-
-- `deployment/compose.backend.yaml`
-- `deployment/compose.frontend.yaml`
-
-The old `booking-infra/compose.yaml` still owns the infrastructure. The old
-root `Jenkinsfile` and single `booking-ci` job are replaced by
-`application/Jenkinsfile` (`booking-app-ci`) and `booking-infra/Jenkinsfile`
-(`booking-infra-ci`).
+The old `booking-app/` and `deployment/` folders are gone. The application
+Compose file is now `application/compose.yaml`. The old root `Jenkinsfile` and
+single `booking-ci` job are replaced by `application/Jenkinsfile`
+(`booking-app-ci`) and `booking-infra/Jenkinsfile` (`booking-infra-ci`).
 
 On an existing server, before the first new app deploy, remove the containers
 from the old combined app project:

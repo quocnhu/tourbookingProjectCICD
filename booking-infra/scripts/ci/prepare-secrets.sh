@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+ROOT="${WORKSPACE:-$(pwd)}"
 SERVICE="${1:-backend}"
 umask 077
 
-if [ -n "${BOOKING_SECRETS_DIR:-}" ]; then
-  SECRETS_DIR="$BOOKING_SECRETS_DIR"
-elif [ -n "${BOOKING_DEPLOY_DIR:-}" ]; then
-  SECRETS_DIR="$(cd "$BOOKING_DEPLOY_DIR/.." && pwd)/secrets"
-else
-  echo "BOOKING_SECRETS_DIR or BOOKING_DEPLOY_DIR is required" >&2
-  exit 1
-fi
+SECRETS_DIR="${BOOKING_SECRETS_DIR:-$ROOT/secrets}"
 
 case "$SERVICE" in
   backend)

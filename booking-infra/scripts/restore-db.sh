@@ -31,7 +31,7 @@ POSTGRES_PASSWORD_FILE="$SECRETS_DIR/booking-infra/postgres_password"
 }
 
 echo "WARNING: this replaces objects in database '$POSTGRES_DB'."
-echo "         Stop the backend first: docker compose -f \"$BOOKING_DEPLOY_DIR/compose.backend.yaml\" stop backend"
+echo "         Stop the backend first: (cd ../application && docker compose stop backend)"
 read -r -p "Type 'yes' to continue: " answer
 [ "$answer" = "yes" ] || { echo "Aborted."; exit 1; }
 

@@ -1,4 +1,3 @@
 .deploy/
 testenv/
 secrets/
-deployment/.env

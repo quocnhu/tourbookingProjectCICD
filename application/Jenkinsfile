@@ -94,27 +94,15 @@ pipeline {
       }
     }
 
-    stage('Sync deployment files') {
-      steps {
-        sh './booking-infra/scripts/ci/sync-app.sh'
-      }
-    }
-
     stage('Migrate database') {
       steps {
         sh './booking-infra/scripts/ci/migrate.sh'
       }
     }
 
-    stage('Deploy backend') {
+    stage('Deploy application') {
       steps {
-        sh './booking-infra/scripts/ci/deploy.sh backend'
-      }
-    }
-
-    stage('Deploy frontend') {
-      steps {
-        sh './booking-infra/scripts/ci/deploy.sh frontend'
+        sh './booking-infra/scripts/ci/deploy.sh'
       }
     }
 

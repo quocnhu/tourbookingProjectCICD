@@ -136,7 +136,6 @@ services:
     environment:
       JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
       JENKINS_URL: ${JENKINS_BASE_URL:-http://127.0.0.1:8082/}
-      BOOKING_DEPLOY_DIR: ${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}
       BOOKING_SECRETS_DIR: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}
       BOOKING_INFRA_DIR: ${BOOKING_INFRA_DIR:?BOOKING_INFRA_DIR is required}
       GITHUB_REPO_URL: ${GITHUB_REPO_URL:?GITHUB_REPO_URL is required}
@@ -159,7 +158,6 @@ services:
       - ./jenkins/casc:/var/jenkins_home/casc:ro
       - ./jenkins/entrypoint.sh:/jenkins-entrypoint.sh:ro
       - "${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}:${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}:rw"
-      - "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}:${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}"
       - "${BOOKING_INFRA_DIR:?BOOKING_INFRA_DIR is required}:${BOOKING_INFRA_DIR:?BOOKING_INFRA_DIR is required}:ro"
     entrypoint: ["/bin/sh", "/jenkins-entrypoint.sh"]
     depends_on:
