@@ -19,7 +19,8 @@ if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
 fi
 
-INFRA_SECRETS="$ROOT/../secrets/booking-infra"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 
 OWNER="${GITHUB_OWNER:-quocnhu}"
 TOKEN="${GITHUB_TOKEN:-}"
@@ -134,4 +135,4 @@ else
   echo "created webhook on $OWNER/$REPO"
 fi
 
-echo "Done. Push to main on $OWNER/$REPO to trigger booking-ci."
+echo "Done. Push to main on $OWNER/$REPO to trigger booking-backend-ci and booking-frontend-ci."

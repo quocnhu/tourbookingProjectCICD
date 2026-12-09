@@ -5,8 +5,8 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_DB: ${POSTGRES_DB:-booking_project}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       TZ: Asia/Ho_Chi_Minh
       PGTZ: Asia/Ho_Chi_Minh
@@ -55,8 +55,8 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
-      WWW_DOMAIN: ${WWW_DOMAIN:-}
+      APP_DOMAIN: ${APP_DOMAIN:-quocnhu.online}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.quocnhu.online}
     volumes:
       - ./nginx/default.conf:/etc/nginx/default.conf.template:ro
       - ./nginx/tls.conf:/etc/nginx/tls.conf:ro
@@ -78,9 +78,9 @@ services:
     image: certbot/certbot:latest
     restart: unless-stopped
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
-      WWW_DOMAIN: ${WWW_DOMAIN:-}
-      CERTBOT_EMAIL: ${CERTBOT_EMAIL:?CERTBOT_EMAIL is required}
+      APP_DOMAIN: ${APP_DOMAIN:-quocnhu.online}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.quocnhu.online}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:-admin@quocnhu.online}
     volumes:
       - ./certbot/entrypoint.sh:/certbot-entrypoint.sh:ro
       - booking_certbot_conf:/etc/letsencrypt
@@ -103,10 +103,10 @@ services:
     profiles: ["init"]
     restart: "no"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_DB: ${POSTGRES_DB:-booking_project}
       POSTGRES_HOST: postgres
-      BACKEND_URL: ${PUBLIC_BASE_URL:?PUBLIC_BASE_URL is required}
+      BACKEND_URL: ${PUBLIC_BASE_URL:-https://quocnhu.online}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@booking.local}
     secrets:
       - postgres_password
@@ -137,12 +137,13 @@ services:
       JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
       JENKINS_URL: ${JENKINS_BASE_URL:-http://127.0.0.1:8082/}
       BOOKING_DEPLOY_DIR: ${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}
+      BOOKING_SECRETS_DIR: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}
       GITHUB_REPO_URL: ${GITHUB_REPO_URL:?GITHUB_REPO_URL is required}
       DOCKERHUB_USER: ${DOCKERHUB_USER:-nquocnhu95it}
       KEEP_IMAGE_VERSIONS: ${KEEP_IMAGE_VERSIONS:-3}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?PUBLIC_BASE_URL is required}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://quocnhu.online}
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+      APP_DOMAIN: ${APP_DOMAIN:-quocnhu.online}
       TZ: Asia/Ho_Chi_Minh
       CASC_JENKINS_CONFIG: /var/jenkins_home/casc/jenkins.yaml
     secrets:
@@ -156,7 +157,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./jenkins/casc:/var/jenkins_home/casc:ro
       - ./jenkins/entrypoint.sh:/jenkins-entrypoint.sh:ro
-      - "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}/../secrets:${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}/../secrets:ro"
+      - "${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}:${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}:rw"
       - "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}:${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}"
     entrypoint: ["/bin/sh", "/jenkins-entrypoint.sh"]
     depends_on:
@@ -196,14 +197,14 @@ volumes:
 
 secrets:
   postgres_password:
-    file: ../secrets/booking-infra/postgres_password
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/postgres_password
   redis_password:
-    file: ../secrets/booking-infra/redis_password
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/redis_password
   jenkins_admin_password:
-    file: ../secrets/booking-infra/jenkins_admin_password
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/jenkins_admin_password
   booking_webhook_token:
-    file: ../secrets/booking-infra/booking_webhook_token
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/booking_webhook_token
   dockerhub_token:
-    file: ../secrets/booking-infra/dockerhub_token
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/dockerhub_token
   seed_admin_password:
-    file: ../secrets/booking-infra/seed_admin_password
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required}/booking-infra/seed_admin_password

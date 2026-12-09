@@ -1,0 +1,32 @@
+name: booking-frontend
+
+services:
+  frontend:
+    image: ${FRONTEND_IMAGE:-nquocnhu95it/booking-frontend:latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TZ: Asia/Ho_Chi_Minh
+      # Server-side fetches go directly to the backend. Browser-side calls
+      # use the baked NEXT_PUBLIC_API_URL=https://<domain>/api.
+      API_URL: http://backend:4000/api
+    expose:
+      - "3000"
+    networks:
+      - booking_net
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+networks:
+  booking_net:
+    external: true
+    name: booking_net

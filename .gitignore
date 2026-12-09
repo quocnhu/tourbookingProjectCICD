@@ -1,4 +1,4 @@
 .deploy/
 testenv/
-secrets/*
-!secrets/README.md
+secrets/
+deployment/.env

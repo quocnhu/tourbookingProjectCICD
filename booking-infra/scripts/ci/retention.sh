@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SERVICE="${1:-all}"
 : "${DOCKERHUB_USER:?DOCKERHUB_USER is required}"
 
 KEEP="${KEEP_IMAGE_VERSIONS:-3}"
-REPOS=(
-  "${DOCKERHUB_BACKEND_REPO:-booking-backend}"
-  "${DOCKERHUB_FRONTEND_REPO:-booking-frontend}"
-)
+BACKEND_REPO="${DOCKERHUB_BACKEND_REPO:-booking-backend}"
+FRONTEND_REPO="${DOCKERHUB_FRONTEND_REPO:-booking-frontend}"
+
+case "$SERVICE" in
+  backend) REPOS=("$BACKEND_REPO") ;;
+  frontend) REPOS=("$FRONTEND_REPO") ;;
+  all) REPOS=("$BACKEND_REPO" "$FRONTEND_REPO") ;;
+  *)
+    echo "Usage: $0 backend|frontend|all" >&2
+    exit 1
+    ;;
+esac
 
 prune_local() {
   local repo="$1"
@@ -43,7 +52,7 @@ fi
 
 DOCKERHUB_PASSWORD="${DOCKERHUB_TOKEN:-}"
 if [ -z "$DOCKERHUB_PASSWORD" ]; then
-  echo "DOCKERHUB_TOKEN is not available (secrets/booking-infra/dockerhub_token); skipping Docker Hub tag retention."
+  echo "DOCKERHUB_TOKEN is not available (Jenkins credential dockerhub-token); skipping Docker Hub tag retention."
   exit 0
 fi
 

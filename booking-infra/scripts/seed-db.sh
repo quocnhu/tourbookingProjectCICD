@@ -12,7 +12,8 @@ set +a
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 
-INFRA_SECRETS="$ROOT/../secrets/booking-infra"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 for f in "$INFRA_SECRETS/postgres_password" "$INFRA_SECRETS/seed_admin_password"; do
   if [ ! -f "$f" ]; then
     echo "Missing $f. Run ./scripts/deploy-infra.sh first." >&2
@@ -20,8 +21,8 @@ for f in "$INFRA_SECRETS/postgres_password" "$INFRA_SECRETS/seed_admin_password"
   fi
 done
 
-if [ ! -d ../backend/prisma ]; then
-  echo "../backend/prisma not found; cannot build the seed image." >&2
+if [ ! -d ../application/backend/prisma ]; then
+  echo "../application/backend/prisma not found; cannot build the seed image." >&2
   exit 1
 fi
 
@@ -29,7 +30,7 @@ BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
 cp db-init/Dockerfile db-init/package.json "$BUILD_DIR"/
-cp -a ../backend/prisma "$BUILD_DIR/prisma"
+cp -a ../application/backend/prisma "$BUILD_DIR/prisma"
 # booking-infra owns the production master-data seed. Overlay its files on top
 # of the backend schema/migrations so `prisma db seed` runs seed-infra.ts.
 cp -a db-init/prisma/. "$BUILD_DIR/prisma/"

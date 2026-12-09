@@ -1,450 +1,261 @@
 # booking-infra
 
-Long-lived infrastructure for the booking application:
+Infrastructure stack for the booking project: PostgreSQL, Redis, nginx,
+certbot (Let's Encrypt), db-init, and Jenkins.
 
-- PostgreSQL
-- Redis
-- nginx (`80` / `443`)
-- certbot (Let's Encrypt HTTP-01)
-- Jenkins LTS
-
-The application (`backend` + `frontend`) is a separate Compose project in
-`../booking-app` and is deployed by Jenkins.
-
-## Topology
+Application code lives in `../application/` and the two application Compose
+files live in `../deployment/`.
 
 ```text
-Internet :80/:443
-   │
-   ▼
-nginx
-   ├── /            → frontend:3000
-   ├── /api/        → backend:4000
-   ├── /socket.io/  → backend:4000
-   ├── /uploads/    → booking_uploads volume
-   ├── /.well-known/acme-challenge/ → certbot webroot
-   └── /generic-webhook-trigger/    → jenkins:8080
-
-booking-app
-   ├── backend  → postgres:5432, redis:6379
-   └── frontend
+booking project/
+├── application/
+│   ├── backend/             # NestJS (own .env.local / .env.production)
+│   └── frontend/            # Next.js (own .env.local / .env.production)
+├── booking-infra/           # this folder
+│   ├── compose.yaml         # postgres, redis, nginx, certbot, db-init, jenkins
+│   ├── certbot/
+│   ├── db-init/
+│   ├── jenkins/
+│   ├── nginx/
+│   ├── redis/
+│   └── scripts/
+├── deployment/
+│   ├── compose.backend.yaml # backend only (Jenkins backend pipeline)
+│   ├── compose.frontend.yaml# frontend only (Jenkins frontend pipeline)
+│   └── .env.example
+├── Jenkinsfile.backend
+└── Jenkinsfile.frontend
 ```
 
-Only nginx publishes `80/443`. Jenkins publishes its UI on
-`JENKINS_BIND_IP:JENKINS_PORT` (LAN-only by default). This scaffold uses
-`8082` because `testenv` already uses `8081` on this host.
+There is **no `secrets/` folder in Git**. Secrets are runtime files under
+`BOOKING_SECRETS_DIR` (default `/srv/booking/src/booking/secrets` on the
+server), created by Jenkins credentials or manually. `BOOKING_SECRETS_DIR` is
+gitignored and must be mode `700`; files must be mode `600`.
 
-Do not run the `testenv` nginx and booking nginx on the same host at the same
-time: both bind `80/443`. Stop the `testenv` stack first if you are replacing
-it with this deployment.
+## Two deployment flows
 
-## Repository layout
+| Jenkins job | Jenkinsfile | Compose file | Service |
+|---|---|---|---|
+| `booking-backend-ci` | `Jenkinsfile.backend` | `deployment/compose.backend.yaml` | backend |
+| `booking-frontend-ci` | `Jenkinsfile.frontend` | `deployment/compose.frontend.yaml` | frontend |
 
-This project is intended to be one central Git repository:
+Each flow builds and pushes only its own image, then deploys only its own
+container with `docker compose ... up -d --no-deps <service>`. The infrastructure
+stack is deployed once, separately, with `deploy-infra.sh`.
 
-```text
-booking/
-├── Jenkinsfile
-├── backend/
-├── frontend/
-├── booking-infra/
-├── booking-app/
-└── secrets/          # gitignored, created on the server
-```
-
-`testenv/` must stay out of that repository. It is already listed in the root
-`.gitignore`.
+Both jobs receive the same GitHub webhook event. Each Jenkinsfile skips its
+nested stages when no relevant file changed. Use the `FORCE_BUILD` parameter to
+run a pipeline manually.
 
 ## Server layout
 
+Recommended server layout:
+
 ```text
-/srv/booking/
-├── src/
-│   └── booking/             # clone of the central repository
-│       ├── Jenkinsfile
-│       ├── backend/
-│       ├── frontend/
-│       ├── booking-infra/
-│       ├── booking-app/      # also the runtime app directory (Jenkins-writable)
-│       └── secrets/          # monorepo-level secrets tree (gitignored)
+/srv/booking/src/booking/
+├── application/
+│   ├── backend/
+│   └── frontend/
+├── booking-infra/
+├── deployment/              # BOOKING_DEPLOY_DIR (Jenkins-writable)
+├── secrets/                 # BOOKING_SECRETS_DIR (mode 700, gitignored)
+│   ├── booking-infra/
+│   └── backend/
+├── Jenkinsfile.backend
+└── Jenkinsfile.frontend
 ```
 
-Update these paths in `booking-infra/.env`:
-
-```env
-BOOKING_APP_SOURCE_DIR=/srv/booking/src/booking/booking-app
-BOOKING_DEPLOY_DIR=/srv/booking/src/booking/booking-app
-```
-
-`BOOKING_DEPLOY_DIR` must stay next to `secrets/`, because `booking-app`
-Compose uses `../secrets/backend`.
-
-## Preparing the central repository
-
-If `backend/` and `frontend/` still have their own `.git` directories, remove
-them before committing the parent folder. Otherwise Git treats them as embedded
-repositories and does not push their files.
-
-```bash
-cd "booking project"
-rm -rf backend/.git frontend/.git
-
-# testenv is a separate repo and must not be committed here
-grep -qxF 'testenv/' .gitignore || echo 'testenv/' >> .gitignore
-
-git init -b main
-git add .
-git commit -m "Initial booking deployment"
-git remote add origin https://github.com/<owner>/<repo>.git
-git push -u origin main
-```
-
-The existing backend/frontend histories remain on their old GitHub repositories.
-This new repository is the deployment monorepo.
+Non-secret configuration is declared in the Compose files. `booking-infra/.env`
+contains only deployment paths, domains, and paths for the runtime secrets.
 
 ## Prerequisites
 
 - Docker Engine + Compose plugin on the host.
 - DNS `A` records for `APP_DOMAIN` and `WWW_DOMAIN` pointing at the host.
 - Ports `80` and `443` reachable from the internet for certbot HTTP-01.
-- The central repository (`GITHUB_REPO_URL`) containing `backend/`, `frontend/`,
-  `booking-infra/`, `booking-app/`, and the monorepo-level `secrets/` tree.
-- `secrets/backend/app.env` and
-  `secrets/backend/google-service-account.json` created on the server
-  inside the clone before the first app deploy.
+- The central GitHub repository contains `application/`, `booking-infra/`,
+  `deployment/`, and both Jenkinsfiles.
+- Jenkins can read/write `BOOKING_DEPLOY_DIR` and `BOOKING_SECRETS_DIR`.
 
-If the host is not publicly reachable, certbot HTTP-01 will not work; the nginx
-self-signed certificate remains in use.
+If the host is not publicly reachable, certbot HTTP-01 will not work; nginx
+keeps the self-signed certificate.
 
-## First deployment
+## First-time setup
 
 ```bash
 cd /srv/booking/src/booking/booking-infra
 cp .env.example .env
 chmod 600 .env
-# edit .env: domain, certbot email, repo URL, paths
+# edit .env: domain, certbot email, repo URL, and these paths:
+#   BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
+#   BOOKING_APP_SOURCE_DIR=/srv/booking/src/booking/deployment
+#   BOOKING_DEPLOY_DIR=/srv/booking/src/booking/deployment
+```
 
+Create the runtime secrets directory. `deploy-infra.sh` can bootstrap the
+infra secret files from environment variables, or you can create them directly:
+
+```bash
+export BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
 umask 077
-install -d -m 700 ../secrets ../secrets/booking-infra ../secrets/backend ../secrets/frontend
-# create the required infra secret files (replace the placeholders):
-printf '%s' '<postgres-password>' > ../secrets/booking-infra/postgres_password
-printf '%s' '<redis-password>' > ../secrets/booking-infra/redis_password
-printf '%s' '<jenkins-admin-password>' > ../secrets/booking-infra/jenkins_admin_password
-printf '%s' '<webhook-token>' > ../secrets/booking-infra/booking_webhook_token
-printf '%s' '<seed-admin-password>' > ../secrets/booking-infra/seed_admin_password
-printf '%s' '<dockerhub-pat>' > ../secrets/booking-infra/dockerhub_token
-chmod 600 ../secrets/booking-infra/*
-# optional: GitHub token for create-github-webhook.sh
-# printf '%s' '<github-token>' > ../secrets/booking-infra/github_token
+install -d -m 700 "$BOOKING_SECRETS_DIR" \
+  "$BOOKING_SECRETS_DIR/booking-infra" "$BOOKING_SECRETS_DIR/backend"
 
-cd ../booking-app
-cp .env.example ../secrets/backend/app.env
-chmod 600 ../secrets/backend/app.env
-# fill the production app environment
-install -m 600 /path/to/google-service-account.json ../secrets/backend/google-service-account.json
+# infrastructure secrets
+printf '%s' '<postgres-password>' > "$BOOKING_SECRETS_DIR/booking-infra/postgres_password"
+printf '%s' '<redis-password>' > "$BOOKING_SECRETS_DIR/booking-infra/redis_password"
+printf '%s' '<jenkins-admin-password>' > "$BOOKING_SECRETS_DIR/booking-infra/jenkins_admin_password"
+printf '%s' '<webhook-token>' > "$BOOKING_SECRETS_DIR/booking-infra/booking_webhook_token"
+printf '%s' '<seed-admin-password>' > "$BOOKING_SECRETS_DIR/booking-infra/seed_admin_password"
+printf '%s' '<dockerhub-pat>' > "$BOOKING_SECRETS_DIR/booking-infra/dockerhub_token"
 
-cd ../booking-infra
+# application secrets (also uploaded as Jenkins credentials)
+install -m 600 /path/to/app.env "$BOOKING_SECRETS_DIR/backend/app.env"
+install -m 600 /path/to/google-service-account.json \
+  "$BOOKING_SECRETS_DIR/backend/google-service-account.json"
+
+chmod 600 "$BOOKING_SECRETS_DIR/booking-infra"/* "$BOOKING_SECRETS_DIR/backend"/*
+```
+
+Start the infrastructure:
+
+```bash
+cd /srv/booking/src/booking/booking-infra
 ./scripts/deploy-infra.sh
 ```
 
 `deploy-infra.sh`:
 
-- creates `booking_net` and all volumes,
-- syncs `booking-app/` into `BOOKING_DEPLOY_DIR` when it is a different path,
+- creates `BOOKING_SECRETS_DIR` and the required subdirectories,
+- syncs `deployment/compose.backend.yaml`, `deployment/compose.frontend.yaml`,
+  `.env.example`, and `README.md` into `BOOKING_DEPLOY_DIR` when different,
 - builds nginx and Jenkins,
-- starts the stack.
+- starts postgres, redis, nginx, certbot, Jenkins, and waits for health.
 
 nginx initially serves a self-signed certificate; certbot obtains the real
 certificate and nginx reloads automatically.
-
-Check:
 
 ```bash
 docker compose ps
 docker compose logs -f nginx certbot
 ```
 
-## Docker secrets
+## Jenkins setup
 
-Secret files are the source of truth; `booking-infra/.env` contains only
-non-secret configuration:
+### 1. Create Jenkins credentials
 
-```text
-secrets/
-├── booking-infra/
-│   ├── postgres_password
-│   ├── redis_password
-│   ├── jenkins_admin_password
-│   ├── booking_webhook_token
-│   ├── dockerhub_token
-│   ├── seed_admin_password
-│   └── github_token          # optional, used only by create-github-webhook.sh
-├── backend/
-│   ├── app.env
-│   └── google-service-account.json
-└── frontend/                 # no runtime secrets
-```
+In Jenkins: **Manage Jenkins → Credentials → System → Global credentials**.
 
-Compose resolves the secret files relative to each Compose file:
+| ID | Type | Used by |
+|---|---|---|
+| `dockerhub-token` | Secret text | both pipelines (push + retention) |
+| `booking-backend-env` | Secret file | backend pipeline (`app.env`) |
+| `booking-google-service-account` | Secret file | backend pipeline (Google JSON) |
 
-- `booking-infra/compose.yaml` → `../secrets/booking-infra/...`
-- `booking-app/compose.yaml` → `../secrets/backend/...`
+The infrastructure secret files (`BOOKING_SECRETS_DIR/booking-infra/*`) are
+bootstrap-only and created by `deploy-infra.sh` or manually.
 
-`scripts/deploy-infra.sh` keeps existing files and ensures mode `600`. For a
-first bootstrap it can also write a missing infra file from the matching
-environment variable (`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, etc.), but the
-preferred source is the `secrets/` tree.
+The backend pipeline writes the two file credentials into
+`$BOOKING_SECRETS_DIR/backend/` before migrating and deploying.
 
-Compose mounts them as Docker secrets under `/run/secrets/`:
-
-- PostgreSQL uses `POSTGRES_PASSWORD_FILE`.
-- Redis reads the password inside its startup command.
-- The Jenkins entrypoint exports the Jenkins admin password, webhook token,
-  and Docker Hub token before starting Jenkins.
-- `db-init` reads the PostgreSQL and seed-admin passwords directly.
-
-The `secrets/` tree is gitignored. The passwords/tokens should not be passed to
-containers as normal environment variables.
-
-The app stack receives its full environment through the `app_env` Docker
-secret at `../secrets/backend/app.env` (relative to `booking-app`). Keep the
-PostgreSQL and Redis passwords in that file in sync with
-`secrets/booking-infra/`.
-
-## Health and startup order
-
-- PostgreSQL and Redis have healthchecks.
-- nginx has an HTTP healthcheck.
-- certbot depends on nginx being healthy.
-- Jenkins depends on PostgreSQL, Redis, and nginx being healthy.
-- The app backend has an HTTP healthcheck through the public company-profile
-  endpoint; the frontend has an HTTP healthcheck and depends on the backend.
-- The app stack (`booking-app`) is separate; Jenkins deploys it after infra is
-  healthy.
-
-nginx does not depend on the app containers because they live in a different
-Compose project. It resolves `backend` and `frontend` at request time.
-
-## Prisma first-time seed
-
-Seeding is fully owned by `booking-infra`; it does not use the backend or
-frontend containers.
+### 2. Create both jobs
 
 ```bash
-./scripts/seed-db.sh
-```
-
-`seed-db.sh`:
-
-1. Builds a dedicated `booking-db-init:local` image from
-   `booking-infra/db-init` plus `backend/prisma` (schema, migrations, seed).
-2. Starts PostgreSQL and waits for `pg_isready`.
-3. Runs the one-off `db-init` Compose profile service.
-
-The service executes:
-
-```text
-npx prisma migrate deploy
-npx prisma db seed
-```
-
-It uses Docker secrets for the PostgreSQL password and the seed admin password,
-and writes generated tour images into the `booking_uploads` volume.
-
-Seed admin values come from:
-
-```env
-SEED_ADMIN_EMAIL=admin@booking.local
-```
-
-The password is stored in
-`secrets/booking-infra/seed_admin_password` and is read by both the
-`db-init` seed and the backend `seed.ts` path.
-
-### Master data seed (`db-init/prisma`)
-
-`booking-infra` owns the first-time master-data seed. The files are overlaid on
-top of `backend/prisma` by `scripts/seed-db.sh`:
-
-```text
-booking-infra/db-init/prisma/
-├── seed-data.json     # snapshot exported from the reference PostgreSQL DB
-└── seed-infra.ts      # idempotent Prisma seed
-```
-
-It seeds:
-
-- 49 permissions, 8 roles and their role-permission mappings;
-- 18 users (with roles, provider/hotel links, guide/driver profiles);
-- 4 transportation providers and 20 vehicles;
-- 1 hotel and 49 hotel pickup coordinates;
-- 7 tour categories, 24 tours, 48 type prices, 3 private pax prices, 172
-  itinerary rows and 42 category links;
-- 9 system settings and the company profile;
-- transport-provider tour prices (`RoutePrice`), generated from each tour's
-  `adultPrice` (see below).
-
-The seed is safe to re-run: master rows are upserted, role permissions and
-tour child rows are refreshed from the snapshot, and bookings/assignments are
-never touched.
-
-> **Production note:** the snapshot contains demo users. Local accounts are
-> created with `demo123`; the admin uses the password in
-> `secrets/booking-infra/seed_admin_password`. Change or deactivate the
-> demo accounts after the first deployment. Password hashes from the reference
-> database are never copied.
-
-### Fake transportation tour prices
-
-The reference database has no `RoutePrice` rows, so the seed creates a complete
-price list for every seeded provider × vehicle × tour:
-
-```text
-price = tour.adultPrice × seatFactor × providerFactor × tourTypeFactor
-```
-
-- `seatFactor`: 7 seats `1.25`, 12 `1.5`, 16 `1.8`, 29 `2.5`, 45 `3.2`
-- `providerFactor`: An Phu `0.92`, Hanoi Travel `1.0`, Mekong Express `1.08`
-- `tourTypeFactor`: private tour `1.15`, group tour `1.0`
-- Company Fleet is always `0` VND (in-house transport).
-- Prices are rounded to the nearest `10,000` VND.
-
-The formula lives in `db-init/prisma/seed-infra.ts` (`fakeRoutePrice`).
-
-### Updating the snapshot
-
-`seed-data.json` was exported from the reference database (local container
-`auth_postgres`, database `booking_project`).
-To refresh it, point a Prisma client at that database and re-export the same
-tables (permissions, roles, users, providers, vehicles, hotels, coordinates,
-tour categories, tours, type prices, private pax prices, itineraries,
-departures, galleries, company profile and system settings). Do not commit
-password hashes: the seed creates local users with `demo123` and the admin
-with the password from
-`secrets/booking-infra/seed_admin_password`.
-
-## Jenkins
-
-Create/update the `booking-ci` job:
-
-```bash
+cd /srv/booking/src/booking/booking-infra
 ./scripts/create-jenkins-job.sh
 ```
 
-Run it once to activate the webhook trigger:
+This creates/updates:
+
+- `booking-backend-ci` → `Jenkinsfile.backend`
+- `booking-frontend-ci` → `Jenkinsfile.frontend`
+
+Run each once to activate the webhook trigger:
 
 ```bash
 ./scripts/trigger-jenkins.sh
+# or one job:
+./scripts/trigger-jenkins.sh booking-backend-ci
 ```
 
-Configure the GitHub webhook on the central repository:
+### 3. Create the GitHub webhook
 
 ```bash
-# token read from ../secrets/booking-infra/github_token (or GITHUB_TOKEN)
-./scripts/create-github-webhook.sh
 ./scripts/create-github-webhook.sh --dry-run
+./scripts/create-github-webhook.sh
 ```
 
-Webhook URL:
+The GitHub token can come from `BOOKING_SECRETS_DIR/booking-infra/github_token`
+or the `GITHUB_TOKEN` environment variable. The webhook URL is:
 
 ```text
-https://quocnhu.online/generic-webhook-trigger/invoke?token=<secrets/booking-infra/booking_webhook_token>
+https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<booking_webhook_token>
 ```
 
-The job is a standard **Pipeline script from SCM** job pointing at the root
-`Jenkinsfile`. The Jenkins entrypoint reads
-`secrets/booking-infra/booking_webhook_token` and
-exports it as `BOOKING_WEBHOOK_TOKEN`; the Jenkinsfile uses that to configure
-the Generic Webhook Trigger. The token is never committed to Git.
+Both Jenkins jobs use the same token; each pipeline applies its own
+`changeset` filter so only relevant work runs.
 
-nginx only proxies `/generic-webhook-trigger/`. The native GitHub-plugin path
-`/github-webhook/` is disabled with a `404`, because this pipeline uses the
-Generic Webhook Trigger plugin instead.
+## Daily deployment
 
-For a private GitHub repository, create a Jenkins credential and set
-`GITHUB_CREDENTIALS_ID` in `.env` before running `create-jenkins-job.sh`.
+Push to `main` on the central repository. Jenkins checks out the repo and:
 
-The pipeline:
+**Backend pipeline**
+1. builds `application/backend`,
+2. pushes the backend image,
+3. writes runtime secrets from Jenkins credentials,
+4. syncs the deployment Compose files,
+5. runs `prisma migrate deploy`,
+6. recreates only the backend container,
+7. runs a backend smoke test and prunes old backend images.
 
-1. Checks out `GITHUB_REPO_URL` (backend, frontend, booking-infra, booking-app).
-2. Builds `backend` and `frontend` images (`latest` + `build-<N>`).
-3. Pushes them to Docker Hub.
-4. Syncs `booking-app/compose.yaml` into `BOOKING_DEPLOY_DIR`.
-5. Runs `prisma migrate deploy`.
-6. Recreates only `backend` and `frontend`.
-7. Runs an internal nginx/API smoke test.
+**Frontend pipeline**
+1. builds `application/frontend` with the public build args,
+2. pushes the frontend image,
+3. syncs the deployment Compose files,
+4. recreates only the frontend container,
+5. runs a frontend smoke test and prunes old frontend images.
 
-It never recreates PostgreSQL, Redis, nginx, certbot, or Jenkins.
+Neither pipeline recreates PostgreSQL, Redis, nginx, certbot, or Jenkins.
 
-### Images and retention
+## Local development
 
-There is no root `Dockerfile`. The pipeline uses:
-
-```text
-backend/Dockerfile
-frontend/Dockerfile
-```
-
-It builds both images as `latest` and `build-<N>`, but deploys `build-<N>` — not
-`latest`. The mutable `latest` tag is only a convenience alias.
-
-The retention stage keeps the newest `KEEP_IMAGE_VERSIONS` build tags locally and
-on Docker Hub (default `3`), plus the `latest` tag. To enable Docker Hub cleanup,
-create a Docker Hub personal access token with **Read, Write, Delete** scope and
-write it to the secret file:
+Local development does not use the Docker deployment stack:
 
 ```bash
-printf '%s' '<dockerhub-pat>' > "../secrets/booking-infra/dockerhub_token"
-chmod 600 "../secrets/booking-infra/dockerhub_token"
+cd application/backend
+npm run start:dev
+
+cd application/frontend
+npm run dev
 ```
 
-`KEEP_IMAGE_VERSIONS` remains in `booking-infra/.env`:
+Each app keeps its own `.env.local` / `.env.production` under its own folder.
+These are gitignored. The deployment Compose files only need the runtime
+`BOOKING_SECRETS_DIR/backend/app.env` when running containers locally.
 
-```env
-KEEP_IMAGE_VERSIONS=3
+## Images and retention
+
+There is no root `Dockerfile`. The pipelines use:
+
+```text
+application/backend/Dockerfile
+application/frontend/Dockerfile
 ```
 
-The Jenkins pipeline requires
-`secrets/booking-infra/dockerhub_token` for `docker push`. If it is empty,
-pushing fails with a clear error. Remote tag retention is skipped when the
-token is unavailable; local old images are still pruned. The host Docker config
-is no longer mounted into Jenkins.
-
-The root `Jenkinsfile` declares the Docker Hub user/repository names in its
-`environment` block. To bind a Jenkins credential instead of the
-`secrets/booking-infra/dockerhub_token` secret, create a Secret text
-credential with ID
-`dockerhub-token` and uncomment:
-
-```groovy
-DOCKERHUB_TOKEN = credentials('dockerhub-token')
-```
-
-The GitHub repository URL and SCM credentials are configured on the Jenkins job
-by `create-jenkins-job.sh`; a Jenkinsfile cannot configure the SCM that fetches
-itself.
-
-Jenkins mounts only the runtime app directory read-write. The source checkout is
-the Jenkins workspace, so `docker compose` inside Jenkins uses the host app
-directory for the actual deployment.
-
-The checkout uses the Jenkins Git step. If the repository is private, add
-Jenkins Git credentials and set `credentialsId` on that step.
-
-Rollback is manual: rerun the deploy with a previous image tag, for example
-`BACKEND_IMAGE=nquocnhu95it/booking-backend:build-42` and
-`FRONTEND_IMAGE=nquocnhu95it/booking-frontend:build-42`, then run
-`docker compose up -d --no-deps backend frontend` in the app directory.
+Each pipeline builds `latest` and `build-<N>` but deploys `build-<N>`.
+Retention keeps the newest `KEEP_IMAGE_VERSIONS` build tags locally and on
+Docker Hub (default `3`), plus `latest`.
 
 ## Backups
 
 ```bash
+cd booking-infra
 ./scripts/backup-db.sh
 ./scripts/restore-db.sh backups/booking_project-YYYYmmdd-HHMMSS.dump
 ```
 
 Test a restore before trusting the backup. Uploaded files live in the
-`booking_uploads` volume and need a separate backup (or S3/Supabase).
+`booking_uploads` volume and need a separate backup.
 
 ## Updating infrastructure
 
@@ -459,22 +270,35 @@ certificates, and Jenkins data.
 
 ## Security
 
-- Keep `booking-infra/.env` and the `secrets/` tree at mode `600` for files.
-- Keep the `secrets/` root and its subdirectories at mode `700`.
-- Jenkins runs as UID `1000` inside its container. Make sure it can read
-  `$BOOKING_DEPLOY_DIR` and `secrets/backend` (on a host whose user is
-  not UID 1000, use `chown 1000:1000` or an ACL).
+- Keep `booking-infra/.env` at mode `600`.
+- Keep `BOOKING_SECRETS_DIR` and its subdirectories at mode `700`; files at
+  mode `600`.
+- Jenkins runs as UID `1000` inside its container. Make sure it can write
+  `$BOOKING_SECRETS_DIR` and read/write `$BOOKING_DEPLOY_DIR` (use `chown`
+  or ACLs when the host user differs).
 - Jenkins has the host Docker socket and is therefore root-equivalent; keep it
   LAN-only or behind a VPN.
-- Docker Hub authentication comes from
-  `secrets/booking-infra/dockerhub_token`, not from a mounted host
-  `~/.docker/config.json`.
-- The webhook token is the only application-level protection on the public
-  webhook path. nginx adds POST-only enforcement, `30r/m` rate limiting, a
-  `5m` body limit, and disables access logging there so the token is not
-  written to nginx logs. Put Cloudflare WAF/rate limiting in front as well.
-- nginx sends `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, and `Permissions-Policy` headers, and disables
-  `server_tokens`.
-- Change the default `admin/admin123` database credentials before exposing this
-  host to untrusted users.
+- Docker Hub authentication comes from the Jenkins `dockerhub-token`
+  credential, not from a mounted host Docker config.
+- Never commit `.env` files, `BOOKING_SECRETS_DIR`, or `deployment/.env`.
+
+## Migrating from the old layout
+
+The old `booking-app/` folder is gone. Its two app stores are now:
+
+- `deployment/compose.backend.yaml`
+- `deployment/compose.frontend.yaml`
+
+The old `booking-infra/compose.yaml` still owns the infrastructure. The old
+root `Jenkinsfile` and single `booking-ci` job are replaced by
+`Jenkinsfile.backend`, `Jenkinsfile.frontend`, `booking-backend-ci`, and
+`booking-frontend-ci`.
+
+On an existing server, after deploying the new version:
+
+```bash
+cd "$BOOKING_DEPLOY_DIR"
+docker compose -p booking-app down
+```
+
+That stops the old combined app project. It does not delete volumes.

@@ -18,7 +18,8 @@ set +a
 : "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}"
 : "${BOOKING_APP_SOURCE_DIR:?BOOKING_APP_SOURCE_DIR is required}"
 
-SECRETS_DIR="$ROOT/../secrets"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+export BOOKING_SECRETS_DIR="$SECRETS_DIR"
 INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 install -d -m 700 "$SECRETS_DIR" "$INFRA_SECRETS" "$SECRETS_DIR/backend" "$SECRETS_DIR/frontend"
 chmod 700 "$SECRETS_DIR" "$INFRA_SECRETS" "$SECRETS_DIR/backend" "$SECRETS_DIR/frontend"
@@ -75,12 +76,14 @@ chmod 600 "$INFRA_SECRETS"/* 2>/dev/null || true
 mkdir -p "$BOOKING_DEPLOY_DIR" backups
 
 if [ "$BOOKING_APP_SOURCE_DIR" != "$BOOKING_DEPLOY_DIR" ]; then
-  install -m 644 "$BOOKING_APP_SOURCE_DIR/compose.yaml" "$BOOKING_DEPLOY_DIR/compose.yaml"
-  install -m 644 "$BOOKING_APP_SOURCE_DIR/.env.example" "$BOOKING_DEPLOY_DIR/.env.example"
-  install -m 644 "$BOOKING_APP_SOURCE_DIR/README.md" "$BOOKING_DEPLOY_DIR/README.md"
+  for file in compose.backend.yaml compose.frontend.yaml .env.example README.md; do
+    if [ -f "$BOOKING_APP_SOURCE_DIR/$file" ]; then
+      install -m 644 "$BOOKING_APP_SOURCE_DIR/$file" "$BOOKING_DEPLOY_DIR/$file"
+    fi
+  done
 fi
 
-APP_SECRETS="$BOOKING_DEPLOY_DIR/../secrets/backend"
+APP_SECRETS="$SECRETS_DIR/backend"
 if [ ! -f "$APP_SECRETS/app.env" ]; then
   echo "WARNING: $APP_SECRETS/app.env is missing." >&2
   echo "         Create it before the first app deploy." >&2

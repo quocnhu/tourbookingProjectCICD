@@ -1,0 +1,141 @@
+pipeline {
+  agent any
+
+  parameters {
+    booleanParam(
+      name: 'FORCE_BUILD',
+      defaultValue: false,
+      description: 'Run this pipeline even if no backend/deployment files changed.'
+    )
+  }
+
+  environment {
+    DOCKERHUB_USER = 'nquocnhu95it'
+    DOCKERHUB_BACKEND_REPO = 'booking-backend'
+    DOCKERHUB_FRONTEND_REPO = 'booking-frontend'
+  }
+
+  options {
+    timestamps()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    disableConcurrentBuilds()
+    timeout(time: 45, unit: 'MINUTES')
+  }
+
+  stages {
+    stage('Configure webhook') {
+      steps {
+        script {
+          def token = (env.BOOKING_WEBHOOK_TOKEN ?: '').trim()
+          if (token) {
+            properties([
+              pipelineTriggers([[
+                $class: 'GenericTrigger',
+                genericVariables: [[key: 'ref', value: '$.ref']],
+                token: token,
+                tokenCredentialId: '',
+                causeString: 'Triggered by GitHub push',
+                printContributedVariables: true,
+                printPostContent: false,
+                silentResponse: false,
+                regexpFilterText: '$ref',
+                regexpFilterExpression: 'refs/heads/main'
+              ]])
+            ])
+          } else {
+            echo 'BOOKING_WEBHOOK_TOKEN is not set; webhook trigger not configured.'
+          }
+        }
+      }
+    }
+
+    stage('Checkout') {
+      steps {
+        cleanWs()
+        checkout scm
+      }
+    }
+
+    stage('Backend pipeline') {
+      when {
+        anyOf {
+          changeset 'application/backend/**'
+          changeset 'deployment/compose.backend.yaml'
+          changeset 'booking-infra/scripts/ci/**'
+          expression { params.FORCE_BUILD }
+        }
+      }
+      stages {
+        stage('Build backend image') {
+          steps {
+            sh './booking-infra/scripts/ci/build.sh backend'
+          }
+        }
+
+        stage('Push backend image') {
+          steps {
+            withCredentials([
+              string(credentialsId: 'dockerhub-token', variable: 'DOCKERHUB_TOKEN')
+            ]) {
+              sh './booking-infra/scripts/ci/push.sh backend'
+            }
+          }
+        }
+
+        stage('Prepare runtime secrets') {
+          steps {
+            withCredentials([
+              file(credentialsId: 'booking-backend-env', variable: 'BACKEND_ENV_FILE'),
+              file(credentialsId: 'booking-google-service-account', variable: 'GOOGLE_SA_FILE')
+            ]) {
+              sh './booking-infra/scripts/ci/prepare-secrets.sh backend'
+            }
+          }
+        }
+
+        stage('Sync deployment files') {
+          steps {
+            sh './booking-infra/scripts/ci/sync-app.sh'
+          }
+        }
+
+        stage('Migrate database') {
+          steps {
+            sh './booking-infra/scripts/ci/migrate.sh'
+          }
+        }
+
+        stage('Deploy backend') {
+          steps {
+            sh './booking-infra/scripts/ci/deploy.sh backend'
+          }
+        }
+
+        stage('Smoke test backend') {
+          steps {
+            sh './booking-infra/scripts/ci/smoke-test.sh backend'
+          }
+        }
+
+        stage('Retain backend image versions') {
+          steps {
+            withCredentials([
+              string(credentialsId: 'dockerhub-token', variable: 'DOCKERHUB_TOKEN')
+            ]) {
+              sh './booking-infra/scripts/ci/retention.sh backend'
+            }
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      echo "booking-backend-ci #${env.BUILD_NUMBER} finished: ${currentBuild.currentResult}"
+    }
+    failure {
+      echo 'Backend pipeline failed. The previous backend container remains running unless the deploy stage completed.'
+    }
+  }
+}

@@ -12,7 +12,8 @@ set +a
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 
-POSTGRES_PASSWORD_FILE="$ROOT/../secrets/booking-infra/postgres_password"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+POSTGRES_PASSWORD_FILE="$SECRETS_DIR/booking-infra/postgres_password"
 [ -f "$POSTGRES_PASSWORD_FILE" ] || {
   echo "$POSTGRES_PASSWORD_FILE is missing. Run ./scripts/deploy-infra.sh first." >&2
   exit 1
