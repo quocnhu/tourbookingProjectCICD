@@ -35,6 +35,7 @@ case "$SERVICE" in
       bash -n "$file"
     done
     (cd "$INFRA_DIR" && docker compose config --quiet)
+    (cd "$INFRA_DIR" && docker compose -f jenkins-compose.yaml config --quiet)
     echo "Infrastructure validation passed."
     ;;
 

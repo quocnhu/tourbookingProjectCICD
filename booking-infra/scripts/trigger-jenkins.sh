@@ -24,7 +24,7 @@ fi
 
 for JOB in "${JOBS[@]}"; do
   echo "Triggering $JOB"
-  docker compose exec -T \
+  docker compose -f jenkins-compose.yaml exec -T \
     -e JENKINS_ADMIN_ID="${JENKINS_ADMIN_ID:-admin}" \
     -e JENKINS_ADMIN_PASSWORD="$JENKINS_ADMIN_PASSWORD" \
     -e JOB_NAME="$JOB" \

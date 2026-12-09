@@ -101,13 +101,13 @@ PY
 done
 
 for _ in $(seq 1 60); do
-  if docker compose exec -T jenkins curl -fsS http://127.0.0.1:8080/login >/dev/null 2>&1; then
+  if docker compose -f jenkins-compose.yaml exec -T jenkins curl -fsS http://127.0.0.1:8080/login >/dev/null 2>&1; then
     break
   fi
   sleep 5
 done
 
-docker compose exec -T \
+docker compose -f jenkins-compose.yaml exec -T \
   -e JENKINS_ADMIN_ID="$JENKINS_ADMIN_ID" \
   -e JENKINS_ADMIN_PASSWORD="$JENKINS_ADMIN_PASSWORD" \
   jenkins sh -c '
@@ -118,11 +118,11 @@ docker compose exec -T \
   '
 
 for OLD_JOB in booking-ci booking-backend-ci booking-frontend-ci; do
-  if docker compose exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
+  if docker compose -f jenkins-compose.yaml exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
     java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
       -auth @/tmp/jenkins-cli-auth -http get-job "$OLD_JOB" >/dev/null 2>&1
   '; then
-    docker compose exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
+    docker compose -f jenkins-compose.yaml exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
       java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
         -auth @/tmp/jenkins-cli-auth -http delete-job "$OLD_JOB"
     '
@@ -134,7 +134,7 @@ for i in "${!JOB_NAMES[@]}"; do
   JOB_NAME="${JOB_NAMES[$i]}"
   JOB_XML="/tmp/${JOB_NAME}.xml"
 
-  if docker compose exec -T -e JOB_NAME="$JOB_NAME" jenkins sh -c '
+  if docker compose -f jenkins-compose.yaml exec -T -e JOB_NAME="$JOB_NAME" jenkins sh -c '
     java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
       -auth @/tmp/jenkins-cli-auth -http get-job "$JOB_NAME" >/dev/null 2>&1
   '; then
@@ -143,7 +143,7 @@ for i in "${!JOB_NAMES[@]}"; do
     ACTION="create-job"
   fi
 
-  docker compose exec -T -e JOB_NAME="$JOB_NAME" jenkins sh -c "
+  docker compose -f jenkins-compose.yaml exec -T -e JOB_NAME="$JOB_NAME" jenkins sh -c "
     java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
       -auth @/tmp/jenkins-cli-auth -http $ACTION \"\$JOB_NAME\"
   " < "$JOB_XML"

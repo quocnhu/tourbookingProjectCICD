@@ -19,25 +19,29 @@ pipeline {
   stages {
     stage('Configure webhook') {
       steps {
-        script {
-          def token = (env.BOOKING_WEBHOOK_TOKEN ?: '').trim()
-          if (token) {
-            properties([
-              pipelineTriggers([[
-                $class: 'GenericTrigger',
-                genericVariables: [[key: 'ref', value: '$.ref']],
-                token: token,
-                tokenCredentialId: '',
-                causeString: 'Triggered by GitHub push',
-                printContributedVariables: true,
-                printPostContent: false,
-                silentResponse: false,
-                regexpFilterText: '$ref',
-                regexpFilterExpression: 'refs/heads/main'
-              ]])
-            ])
-          } else {
-            echo 'BOOKING_WEBHOOK_TOKEN is not set; webhook trigger not configured.'
+        withCredentials([
+          string(credentialsId: 'booking-webhook-token', variable: 'WEBHOOK_TOKEN')
+        ]) {
+          script {
+            def token = (env.WEBHOOK_TOKEN ?: '').trim()
+            if (token) {
+              properties([
+                pipelineTriggers([[
+                  $class: 'GenericTrigger',
+                  genericVariables: [[key: 'ref', value: '$.ref']],
+                  token: token,
+                  tokenCredentialId: '',
+                  causeString: 'Triggered by GitHub push',
+                  printContributedVariables: true,
+                  printPostContent: false,
+                  silentResponse: false,
+                  regexpFilterText: '$ref',
+                  regexpFilterExpression: 'refs/heads/main'
+                ]])
+              ])
+            } else {
+              echo 'booking-webhook-token is empty; webhook trigger not configured.'
+            }
           }
         }
       }

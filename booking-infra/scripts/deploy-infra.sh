@@ -72,14 +72,18 @@ chmod 600 "$INFRA_SECRETS"/* 2>/dev/null || true
 
 mkdir -p backups
 
+if ! docker network inspect booking_net >/dev/null 2>&1; then
+  docker network create booking_net
+fi
+
 docker compose config --quiet
 
 docker compose pull postgres redis certbot
-docker compose build --pull nginx jenkins
+docker compose build --pull nginx
 docker compose up -d --wait --wait-timeout 300
 
 docker compose ps
 echo
 echo "Infrastructure is up."
-echo "Jenkins: ${JENKINS_BASE_URL:-http://127.0.0.1:8082/}"
-echo "Next: create the Jenkins job with ./scripts/create-jenkins-job.sh"
+echo "Jenkins is deployed separately with ./scripts/deploy-jenkins.sh"
+echo "Next: ./scripts/create-jenkins-job.sh"

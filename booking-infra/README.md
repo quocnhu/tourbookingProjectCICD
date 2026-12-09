@@ -3,7 +3,8 @@
 Infrastructure stack for the booking project: PostgreSQL, Redis, nginx,
 certbot (Let's Encrypt), db-init, and Jenkins.
 
-The repository now has exactly two Compose files:
+The repository has three Compose files: `application/compose.yaml`,
+`booking-infra/compose.yaml`, and the separate `booking-infra/jenkins-compose.yaml`.
 
 ```text
 booking project/
@@ -13,7 +14,8 @@ booking project/
 │   ├── compose.yaml         # backend + frontend
 │   └── Jenkinsfile          # job: booking-app-ci
 ├── booking-infra/
-│   ├── compose.yaml         # postgres, redis, nginx, certbot, db-init, jenkins
+│   ├── compose.yaml         # postgres, redis, nginx, certbot, db-init
+│   ├── jenkins-compose.yaml # Jenkins only (deploy first)
 │   ├── Jenkinsfile          # job: booking-infra-ci
 │   ├── certbot/
 │   ├── db-init/
@@ -37,8 +39,9 @@ and must be mode `700` for directories and `600` for files.
 
 The app pipeline runs both services from `application/compose.yaml`. The infra
 pipeline skips its work unless `booking-infra/` changed; use its `FORCE_BUILD`
-parameter to run it manually. The infra pipeline does not recreate Jenkins
-itself — run `deploy-infra.sh` on the host when the Jenkins image/config changes.
+parameter to run it manually. Jenkins is deployed separately with
+`jenkins-compose.yaml` and `deploy-jenkins.sh`; the infra pipeline does not
+recreate Jenkins itself.
 
 Both pipelines use the same GitHub webhook token.
 
@@ -47,16 +50,18 @@ Both pipelines use the same GitHub webhook token.
 Recommended server layout:
 
 ```text
-/srv/booking/src/booking/
-├── application/
-│   ├── backend/
-│   ├── frontend/
-│   ├── compose.yaml
-│   └── Jenkinsfile
-├── booking-infra/
-│   ├── compose.yaml
-│   └── Jenkinsfile
-└── secrets/                 # BOOKING_SECRETS_DIR (mode 700, gitignored)
+/srv/booking/
+├── src/booking/
+│   ├── application/
+│   │   ├── backend/
+│   │   ├── frontend/
+│   │   ├── compose.yaml
+│   │   └── Jenkinsfile
+│   └── booking-infra/
+│       ├── compose.yaml
+│       ├── jenkins-compose.yaml
+│       └── Jenkinsfile
+└── secrets/                 # BOOKING_SECRETS_DIR (OUTSIDE the repo, mode 700)
     ├── booking-infra/
     └── backend/
 ```
@@ -114,25 +119,38 @@ install -m 600 /path/to/google-service-account.json \
 chmod 600 "$BOOKING_SECRETS_DIR/booking-infra"/* "$BOOKING_SECRETS_DIR/backend"/*
 ```
 
-Start the infrastructure:
+Start Jenkins first, then the infrastructure:
 
 ```bash
 cd /srv/booking/src/booking/booking-infra
+./scripts/deploy-jenkins.sh
 ./scripts/deploy-infra.sh
 ```
+
+`deploy-jenkins.sh`:
+
+- creates `booking_net` when missing,
+- bootstraps the Jenkins admin, webhook, and Docker Hub secrets when the
+  matching environment variables are present,
+- builds and starts only Jenkins from `jenkins-compose.yaml`.
 
 `deploy-infra.sh`:
 
 - creates `BOOKING_SECRETS_DIR` and the required subdirectories,
-- builds nginx and Jenkins,
-- starts PostgreSQL, Redis, nginx, certbot, and Jenkins,
+- builds the nginx image,
+- starts PostgreSQL, Redis, nginx, and certbot,
 - waits for the stack to become healthy.
+
+Jenkins is no longer part of `compose.yaml`; it has its own
+`jenkins-compose.yaml` so it can exist before the pipelines and before the rest
+of the infrastructure.
 
 nginx initially serves a self-signed certificate; certbot obtains the real
 certificate and nginx reloads automatically.
 
 ```bash
 docker compose ps
+docker compose -f jenkins-compose.yaml ps
 docker compose logs -f nginx certbot
 ```
 
@@ -147,10 +165,10 @@ In Jenkins: **Manage Jenkins → Credentials → System → Global credentials**
 | `dockerhub-token` | Secret text | app + infra pipelines |
 | `booking-backend-env` | Secret file | app pipeline (`app.env`) |
 | `booking-google-service-account` | Secret file | app pipeline (Google JSON) |
+| `booking-webhook-token` | Secret text | app + infra pipelines |
 | `booking-postgres-password` | Secret text | infra pipeline |
 | `booking-redis-password` | Secret text | infra pipeline |
 | `booking-jenkins-admin-password` | Secret text | infra pipeline |
-| `booking-webhook-token` | Secret text | infra pipeline |
 | `booking-seed-admin-password` | Secret text | infra pipeline |
 
 The app pipeline writes `backend/app.env` and the Google JSON into
@@ -208,14 +226,14 @@ Push to `main` on the central repository. Jenkins checks out the repo and:
 
 **Infrastructure pipeline (`booking-infra-ci`)**
 1. writes the infrastructure secret files from Jenkins credentials,
-2. validates `booking-infra/compose.yaml` and the shell scripts,
-3. builds the nginx and Jenkins images,
+2. validates both Compose files and the shell scripts,
+3. builds the nginx image,
 4. updates PostgreSQL, Redis, nginx and certbot,
 5. runs infrastructure health checks.
 
-It does not recreate Jenkins. Run `deploy-infra.sh` manually when the Jenkins
+It does not recreate Jenkins. Run `deploy-jenkins.sh` manually when the Jenkins
 image or Jenkins service configuration changes. Neither pipeline recreates
-PostgreSQL, Redis, nginx, certbot, or Jenkins from the app pipeline.
+Jenkins from the app pipeline.
 
 ## Local development
 
@@ -275,7 +293,8 @@ Test a restore before trusting the backup. Uploaded files live in the
 ```bash
 cd /srv/booking/src/booking/booking-infra
 git pull
-./scripts/deploy-infra.sh
+./scripts/deploy-jenkins.sh   # Jenkins image/config changes
+./scripts/deploy-infra.sh     # postgres/redis/nginx/certbot changes
 ```
 
 Do not run `docker compose down -v`: it deletes PostgreSQL, Redis, uploads,
@@ -303,8 +322,8 @@ Compose file is now `application/compose.yaml`. The old root `Jenkinsfile` and
 single `booking-ci` job are replaced by `application/Jenkinsfile`
 (`booking-app-ci`) and `booking-infra/Jenkinsfile` (`booking-infra-ci`).
 
-On an existing server, move the runtime secrets **outside** the repository and
-remove the old app containers:
+On an existing server, move the runtime secrets **outside** the repository,
+switch Jenkins to its own Compose project, and remove the old app containers:
 
 ```bash
 # one-time: move secrets outside the repo
@@ -317,8 +336,11 @@ fi
 # set BOOKING_SECRETS_DIR=/srv/booking/secrets in booking-infra/.env
 
 cd /srv/booking/src/booking/booking-infra
+./scripts/deploy-jenkins.sh   # removes the old Jenkins container, keeps its volume
 ./scripts/remove-legacy-app.sh
 ```
 
-`remove-legacy-app.sh` removes only the old `booking-app` project containers.
-It does not delete volumes or the database.
+`deploy-jenkins.sh` reuses the existing `booking_jenkins_home` volume, so the
+Jenkins jobs and build history are preserved. `remove-legacy-app.sh` removes
+only the old `booking-app` project containers. Neither deletes volumes or the
+database.
