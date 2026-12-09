@@ -43,7 +43,7 @@ fi
 
 DOCKERHUB_PASSWORD="${DOCKERHUB_TOKEN:-}"
 if [ -z "$DOCKERHUB_PASSWORD" ]; then
-  echo "DOCKERHUB_TOKEN is not available ($SECRETS_ROOT/booking-infra/dockerhub_token); skipping Docker Hub tag retention."
+  echo "DOCKERHUB_TOKEN is not available (secrets/booking-infra/dockerhub_token); skipping Docker Hub tag retention."
   exit 0
 fi
 

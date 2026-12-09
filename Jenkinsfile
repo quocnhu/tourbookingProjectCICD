@@ -5,7 +5,7 @@ pipeline {
     // GitHub source. The actual SCM checkout is configured on the Jenkins job
     // by booking-infra/scripts/create-jenkins-job.sh from booking-infra/.env.
     // Keep this value in sync with GITHUB_REPO_URL there.
-    GITHUB_REPO_URL = 'https://github.com/quocnhu/booking.git'
+    GITHUB_REPO_URL = 'https://github.com/quocnhu/tourbookingProjectCICD.git'
     GITHUB_BRANCH = 'main'
 
     // Docker Hub

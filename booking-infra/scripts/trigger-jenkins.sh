@@ -9,12 +9,12 @@ set -a
 . ./.env
 set +a
 
-: "${SECRETS_ROOT:?SECRETS_ROOT is required}"
+JENKINS_ADMIN_PASSWORD_FILE="$ROOT/../secrets/booking-infra/jenkins_admin_password"
 JENKINS_ADMIN_PASSWORD="${JENKINS_ADMIN_PASSWORD:-}"
-if [ -s "$SECRETS_ROOT/booking-infra/jenkins_admin_password" ]; then
-  JENKINS_ADMIN_PASSWORD="$(cat "$SECRETS_ROOT/booking-infra/jenkins_admin_password")"
+if [ -s "$JENKINS_ADMIN_PASSWORD_FILE" ]; then
+  JENKINS_ADMIN_PASSWORD="$(cat "$JENKINS_ADMIN_PASSWORD_FILE")"
 fi
-: "${JENKINS_ADMIN_PASSWORD:?jenkins admin password is missing ($SECRETS_ROOT/booking-infra/jenkins_admin_password)}"
+: "${JENKINS_ADMIN_PASSWORD:?jenkins admin password is missing ($JENKINS_ADMIN_PASSWORD_FILE)}"
 
 docker compose exec -T \
   -e JENKINS_ADMIN_ID="${JENKINS_ADMIN_ID:-admin}" \

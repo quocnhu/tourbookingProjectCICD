@@ -137,7 +137,6 @@ services:
       JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
       JENKINS_URL: ${JENKINS_BASE_URL:-http://127.0.0.1:8082/}
       BOOKING_DEPLOY_DIR: ${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}
-      SECRETS_ROOT: ${SECRETS_ROOT:?SECRETS_ROOT is required}
       GITHUB_REPO_URL: ${GITHUB_REPO_URL:?GITHUB_REPO_URL is required}
       DOCKERHUB_USER: ${DOCKERHUB_USER:-nquocnhu95it}
       KEEP_IMAGE_VERSIONS: ${KEEP_IMAGE_VERSIONS:-3}
@@ -157,7 +156,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./jenkins/casc:/var/jenkins_home/casc:ro
       - ./jenkins/entrypoint.sh:/jenkins-entrypoint.sh:ro
-      - "${SECRETS_ROOT:?SECRETS_ROOT is required}:${SECRETS_ROOT:?SECRETS_ROOT is required}:ro"
+      - "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}/../secrets:${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}/../secrets:ro"
       - "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}:${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}"
     entrypoint: ["/bin/sh", "/jenkins-entrypoint.sh"]
     depends_on:
@@ -197,14 +196,14 @@ volumes:
 
 secrets:
   postgres_password:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/postgres_password
+    file: ../secrets/booking-infra/postgres_password
   redis_password:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/redis_password
+    file: ../secrets/booking-infra/redis_password
   jenkins_admin_password:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/jenkins_admin_password
+    file: ../secrets/booking-infra/jenkins_admin_password
   booking_webhook_token:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/booking_webhook_token
+    file: ../secrets/booking-infra/booking_webhook_token
   dockerhub_token:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/dockerhub_token
+    file: ../secrets/booking-infra/dockerhub_token
   seed_admin_password:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/booking-infra/seed_admin_password
+    file: ../secrets/booking-infra/seed_admin_password

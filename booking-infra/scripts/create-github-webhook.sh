@@ -19,8 +19,7 @@ if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
 fi
 
-: "${SECRETS_ROOT:?SECRETS_ROOT is required}"
-INFRA_SECRETS="$SECRETS_ROOT/booking-infra"
+INFRA_SECRETS="$ROOT/../secrets/booking-infra"
 
 OWNER="${GITHUB_OWNER:-quocnhu}"
 TOKEN="${GITHUB_TOKEN:-}"
@@ -62,8 +61,8 @@ Create a token:
   - fine-grained: repository access + "Webhooks" read/write
 
 Then write it with mode 600:
-  printf '%s' '<token>' > "$SECRETS_ROOT/booking-infra/github_token"
-  chmod 600 "$SECRETS_ROOT/booking-infra/github_token"
+  printf '%s' '<token>' > "$INFRA_SECRETS/github_token"
+  chmod 600 "$INFRA_SECRETS/github_token"
 
 Or export GITHUB_TOKEN=... for a single run:
   ./scripts/create-github-webhook.sh

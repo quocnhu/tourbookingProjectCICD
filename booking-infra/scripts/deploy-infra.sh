@@ -17,19 +17,11 @@ set +a
 
 : "${BOOKING_DEPLOY_DIR:?BOOKING_DEPLOY_DIR is required}"
 : "${BOOKING_APP_SOURCE_DIR:?BOOKING_APP_SOURCE_DIR is required}"
-: "${SECRETS_ROOT:?SECRETS_ROOT is required}"
 
-case "$SECRETS_ROOT" in
-  /*) ;;
-  *)
-    echo "SECRETS_ROOT must be an absolute path." >&2
-    exit 1
-    ;;
-esac
-
-INFRA_SECRETS="$SECRETS_ROOT/booking-infra"
-install -d -m 700 "$SECRETS_ROOT" "$INFRA_SECRETS" "$SECRETS_ROOT/backend" "$SECRETS_ROOT/frontend"
-chmod 700 "$SECRETS_ROOT" "$INFRA_SECRETS" "$SECRETS_ROOT/backend" "$SECRETS_ROOT/frontend"
+SECRETS_DIR="$ROOT/../secrets"
+INFRA_SECRETS="$SECRETS_DIR/booking-infra"
+install -d -m 700 "$SECRETS_DIR" "$INFRA_SECRETS" "$SECRETS_DIR/backend" "$SECRETS_DIR/frontend"
+chmod 700 "$SECRETS_DIR" "$INFRA_SECRETS" "$SECRETS_DIR/backend" "$SECRETS_DIR/frontend"
 
 write_secret() {
   local name="$1"
@@ -88,16 +80,13 @@ if [ "$BOOKING_APP_SOURCE_DIR" != "$BOOKING_DEPLOY_DIR" ]; then
   install -m 644 "$BOOKING_APP_SOURCE_DIR/README.md" "$BOOKING_DEPLOY_DIR/README.md"
 fi
 
-# The runtime app directory needs the absolute secrets root for Compose.
-printf 'SECRETS_ROOT=%s\n' "$SECRETS_ROOT" > "$BOOKING_DEPLOY_DIR/.env"
-chmod 600 "$BOOKING_DEPLOY_DIR/.env"
-
-if [ ! -f "$SECRETS_ROOT/backend/app.env" ]; then
-  echo "WARNING: $SECRETS_ROOT/backend/app.env is missing." >&2
+APP_SECRETS="$BOOKING_DEPLOY_DIR/../secrets/backend"
+if [ ! -f "$APP_SECRETS/app.env" ]; then
+  echo "WARNING: $APP_SECRETS/app.env is missing." >&2
   echo "         Create it before the first app deploy." >&2
 fi
-if [ ! -f "$SECRETS_ROOT/backend/google-service-account.json" ]; then
-  echo "WARNING: $SECRETS_ROOT/backend/google-service-account.json is missing." >&2
+if [ ! -f "$APP_SECRETS/google-service-account.json" ]; then
+  echo "WARNING: $APP_SECRETS/google-service-account.json is missing." >&2
   echo "         Create it before the first app deploy." >&2
 fi
 

@@ -20,7 +20,9 @@ secrets/
 
 Directories must be mode `700`; files must be mode `600`.
 
-`SECRETS_ROOT` in `booking-infra/.env` must point to this directory with an
-absolute path. The infra stack and the app stack both read from here.
+No `SECRETS_ROOT` variable is needed. Both stacks resolve this directory as
+`../secrets` relative to their compose files. Keep `BOOKING_DEPLOY_DIR`
+(for example `.../booking-app`) next to this directory so the Jenkins mount
+`${BOOKING_DEPLOY_DIR}/../secrets` resolves correctly.
 
 Frontend `NEXT_PUBLIC_*` values are public build-time configuration, not secrets.

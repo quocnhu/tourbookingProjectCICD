@@ -14,7 +14,7 @@ services:
       DOTENV_CONFIG_PATH: /run/secrets/app_env
     volumes:
       - booking_uploads:/app/uploads
-      - ${SECRETS_ROOT:?SECRETS_ROOT is required}/backend:/app/secrets:ro
+      - ../secrets/backend:/app/secrets:ro
     expose:
       - "4000"
     networks:
@@ -70,4 +70,4 @@ volumes:
 
 secrets:
   app_env:
-    file: ${SECRETS_ROOT:?SECRETS_ROOT is required}/backend/app.env
+    file: ../secrets/backend/app.env
