@@ -19,7 +19,7 @@ fi
 
 JOBS=("$@")
 if [ "${#JOBS[@]}" -eq 0 ]; then
-  JOBS=("booking-backend-ci" "booking-frontend-ci")
+  JOBS=("booking-app-ci" "booking-infra-ci")
 fi
 
 for JOB in "${JOBS[@]}"; do

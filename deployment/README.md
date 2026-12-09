@@ -2,12 +2,13 @@
 
 Application-only runtime folder. It replaces the old `booking-app/` folder.
 
-Two independent Jenkins pipelines use this folder:
+One Jenkins pipeline (`application/Jenkinsfile`, job `booking-app-ci`) builds
+and deploys both services using these Compose files:
 
-| Pipeline | Compose file | Service |
-|---|---|---|
-| `Jenkinsfile.backend` | `compose.backend.yaml` | `backend` |
-| `Jenkinsfile.frontend` | `compose.frontend.yaml` | `frontend` |
+| Compose file | Service |
+|---|---|
+| `compose.backend.yaml` | `backend` |
+| `compose.frontend.yaml` | `frontend` |
 
 Infrastructure (PostgreSQL, Redis, nginx, certbot, db-init, Jenkins) lives in
 `../booking-infra/`. Both app stacks join the external `booking_net` network and

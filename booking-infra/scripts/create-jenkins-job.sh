@@ -28,11 +28,11 @@ fi
 JENKINS_ADMIN_ID="${JENKINS_ADMIN_ID:-admin}"
 GITHUB_CREDENTIALS_ID="${GITHUB_CREDENTIALS_ID:-}"
 
-JOB_NAMES=("booking-backend-ci" "booking-frontend-ci")
-JOB_FILES=("Jenkinsfile.backend" "Jenkinsfile.frontend")
+JOB_NAMES=("booking-app-ci" "booking-infra-ci")
+JOB_FILES=("application/Jenkinsfile" "booking-infra/Jenkinsfile")
 JOB_DESCRIPTIONS=(
-  "Build, migrate and deploy the backend (Jenkinsfile.backend)"
-  "Build and deploy the frontend (Jenkinsfile.frontend)"
+  "Test, build and deploy frontend + backend (application/Jenkinsfile)"
+  "Validate, build and deploy infrastructure (booking-infra/Jenkinsfile)"
 )
 
 for JOB_FILE in "${JOB_FILES[@]}"; do
@@ -117,16 +117,18 @@ docker compose exec -T \
     chmod 600 /tmp/jenkins-cli-auth
   '
 
-if docker compose exec -T jenkins sh -c '
-  java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
-    -auth @/tmp/jenkins-cli-auth -http get-job booking-ci >/dev/null 2>&1
-'; then
-  docker compose exec -T jenkins sh -c '
+for OLD_JOB in booking-ci booking-backend-ci booking-frontend-ci; do
+  if docker compose exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
     java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
-      -auth @/tmp/jenkins-cli-auth -http delete-job booking-ci
-  '
-  echo "Removed the old booking-ci job."
-fi
+      -auth @/tmp/jenkins-cli-auth -http get-job "$OLD_JOB" >/dev/null 2>&1
+  '; then
+    docker compose exec -T -e OLD_JOB="$OLD_JOB" jenkins sh -c '
+      java -jar /tmp/jenkins-cli.jar -s http://127.0.0.1:8080/ \
+        -auth @/tmp/jenkins-cli-auth -http delete-job "$OLD_JOB"
+    '
+    echo "Removed old job '$OLD_JOB'."
+  fi
+done
 
 for i in "${!JOB_NAMES[@]}"; do
   JOB_NAME="${JOB_NAMES[$i]}"

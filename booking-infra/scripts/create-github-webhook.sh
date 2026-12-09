@@ -135,4 +135,4 @@ else
   echo "created webhook on $OWNER/$REPO"
 fi
 
-echo "Done. Push to main on $OWNER/$REPO to trigger booking-backend-ci and booking-frontend-ci."
+echo "Done. Push to main on $OWNER/$REPO to trigger booking-app-ci and booking-infra-ci."
