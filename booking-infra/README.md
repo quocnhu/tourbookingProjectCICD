@@ -21,12 +21,12 @@ booking project/
 │   ├── nginx/
 │   ├── redis/
 │   └── scripts/
-└── secrets/                 # runtime only, gitignored, never committed
 ```
 
 There is **no `deployment/` folder and no `secrets/` folder in Git**. Runtime
-secrets live under `BOOKING_SECRETS_DIR`, are created by Jenkins credentials or
-manually, and must be mode `700` for directories and `600` for files.
+secrets live **outside this repository** under `BOOKING_SECRETS_DIR` (for
+example `/srv/booking/secrets`), are created by Jenkins credentials or manually,
+and must be mode `700` for directories and `600` for files.
 
 ## Two Jenkins pipelines
 
@@ -83,7 +83,7 @@ cd /srv/booking/src/booking/booking-infra
 cp .env.example .env
 chmod 600 .env
 # edit .env: domain, certbot email, repo URL, and these paths:
-#   BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
+#   BOOKING_SECRETS_DIR=/srv/booking/secrets
 #   BOOKING_INFRA_DIR=/srv/booking/src/booking/booking-infra
 ```
 
@@ -92,7 +92,7 @@ infrastructure secret files from environment variables, or you can create them
 directly:
 
 ```bash
-export BOOKING_SECRETS_DIR=/srv/booking/src/booking/secrets
+export BOOKING_SECRETS_DIR=/srv/booking/secrets
 umask 077
 install -d -m 700 "$BOOKING_SECRETS_DIR" \
   "$BOOKING_SECRETS_DIR/booking-infra" "$BOOKING_SECRETS_DIR/backend"
@@ -103,6 +103,7 @@ printf '%s' '<redis-password>' > "$BOOKING_SECRETS_DIR/booking-infra/redis_passw
 printf '%s' '<jenkins-admin-password>' > "$BOOKING_SECRETS_DIR/booking-infra/jenkins_admin_password"
 printf '%s' '<webhook-token>' > "$BOOKING_SECRETS_DIR/booking-infra/booking_webhook_token"
 printf '%s' '<seed-admin-password>' > "$BOOKING_SECRETS_DIR/booking-infra/seed_admin_password"
+printf '%seed-admin-password>' > "$BOOKING_SECRETS_DIR/booking-infra/seed_admin_password"
 printf '%s' '<dockerhub-pat>' > "$BOOKING_SECRETS_DIR/booking-infra/dockerhub_token"
 
 # application secrets (also uploaded as Jenkins credentials)
@@ -227,9 +228,10 @@ Each app keeps its own `.env.local` / `.env.production` under its own folder.
 These are gitignored.
 
 To run the app containers locally, the infra stack must already be up and the
-runtime secrets must exist:
+runtime secrets must exist **outside the repository**:
 
 ```bash
+export BOOKING_SECRETS_DIR=/path/outside/the/repository/secrets
 cd application
 docker compose -f compose.yaml config
 docker compose -f compose.yaml pull backend frontend
@@ -286,7 +288,8 @@ certificates, and Jenkins data.
   LAN-only or behind a VPN.
 - Docker Hub authentication comes from the Jenkins `dockerhub-token`
   credential, not from a mounted host Docker config.
-- Never commit `.env` files or `BOOKING_SECRETS_DIR`.
+- Keep `BOOKING_SECRETS_DIR` outside the repository. Never commit `.env` files
+  or secrets.
 
 ## Migrating from the old layout
 
@@ -295,13 +298,22 @@ Compose file is now `application/compose.yaml`. The old root `Jenkinsfile` and
 single `booking-ci` job are replaced by `application/Jenkinsfile`
 (`booking-app-ci`) and `booking-infra/Jenkinsfile` (`booking-infra-ci`).
 
-On an existing server, before the first new app deploy, remove the containers
-from the old combined app project:
+On an existing server, move the runtime secrets **outside** the repository and
+remove the old app containers:
 
 ```bash
+# one-time: move secrets outside the repo
+if [ -d /srv/booking/src/booking/secrets ]; then
+  install -d -m 700 /srv/booking/secrets
+  mv /srv/booking/src/booking/secrets/* /srv/booking/secrets/
+  rmdir /srv/booking/src/booking/secrets
+fi
+
+# set BOOKING_SECRETS_DIR=/srv/booking/secrets in booking-infra/.env
+
 cd /srv/booking/src/booking/booking-infra
 ./scripts/remove-legacy-app.sh
 ```
 
-That removes only the old `booking-app` project containers. It does not delete
-volumes or the database.
+`remove-legacy-app.sh` removes only the old `booking-app` project containers.
+It does not delete volumes or the database.

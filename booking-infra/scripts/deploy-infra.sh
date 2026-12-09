@@ -15,7 +15,7 @@ set -a
 . ./.env
 set +a
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 export BOOKING_SECRETS_DIR="$SECRETS_DIR"
 INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 install -d -m 700 "$SECRETS_DIR" "$INFRA_SECRETS" "$SECRETS_DIR/backend" "$SECRETS_DIR/frontend"

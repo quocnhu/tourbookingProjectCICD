@@ -12,7 +12,7 @@ set +a
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 for f in "$INFRA_SECRETS/postgres_password" "$INFRA_SECRETS/seed_admin_password"; do
   if [ ! -f "$f" ]; then

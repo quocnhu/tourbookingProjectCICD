@@ -5,7 +5,7 @@ ROOT="${WORKSPACE:-$(pwd)}"
 SERVICE="${1:-backend}"
 umask 077
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$ROOT/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 
 case "$SERVICE" in
   backend)

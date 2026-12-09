@@ -19,7 +19,7 @@ if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
 fi
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 INFRA_SECRETS="$SECRETS_DIR/booking-infra"
 
 OWNER="${GITHUB_OWNER:-quocnhu}"

@@ -14,7 +14,7 @@ services:
       DOTENV_CONFIG_PATH: /run/secrets/app_env
     volumes:
       - booking_uploads:/app/uploads
-      - ${BOOKING_SECRETS_DIR:-../secrets}/backend:/app/secrets:ro
+      - ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}/backend:/app/secrets:ro
     expose:
       - "4000"
     networks:
@@ -70,4 +70,4 @@ volumes:
 
 secrets:
   app_env:
-    file: ${BOOKING_SECRETS_DIR:-../secrets}/backend/app.env
+    file: ${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}/backend/app.env

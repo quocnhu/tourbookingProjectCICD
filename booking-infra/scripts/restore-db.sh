@@ -23,7 +23,7 @@ set +a
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 POSTGRES_PASSWORD_FILE="$SECRETS_DIR/booking-infra/postgres_password"
 [ -f "$POSTGRES_PASSWORD_FILE" ] || {
   echo "$POSTGRES_PASSWORD_FILE is missing. Run ./scripts/deploy-infra.sh first." >&2

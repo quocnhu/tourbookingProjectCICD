@@ -9,7 +9,7 @@ set -a
 . ./.env
 set +a
 
-SECRETS_DIR="${BOOKING_SECRETS_DIR:-$(cd "$ROOT/.." && pwd)/secrets}"
+SECRETS_DIR="${BOOKING_SECRETS_DIR:?BOOKING_SECRETS_DIR is required (outside the repository)}"
 JENKINS_ADMIN_PASSWORD_FILE="$SECRETS_DIR/booking-infra/jenkins_admin_password"
 JENKINS_ADMIN_PASSWORD="${JENKINS_ADMIN_PASSWORD:-}"
 if [ -s "$JENKINS_ADMIN_PASSWORD_FILE" ]; then
