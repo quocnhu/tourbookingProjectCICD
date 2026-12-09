@@ -177,6 +177,37 @@ pipeline writes the `booking-infra/*` secret files into
 `$BOOKING_SECRETS_DIR/booking-infra/` before validating and deploying.
 `deploy-infra.sh` can still bootstrap them manually for a first-time setup.
 
+### Local credential file helper
+
+Generate local `.txt` files to fill and copy into Jenkins:
+
+```bash
+cd booking-infra
+./scripts/create-credential-files.sh
+```
+
+It creates `booking-infra/credentials/` with one file per Jenkins credential:
+
+```text
+dockerhub-token.txt
+booking-webhook-token.txt
+booking-postgres-password.txt
+booking-redis-password.txt
+booking-jenkins-admin-password.txt
+booking-seed-admin-password.txt
+booking-backend-env.txt
+booking-google-service-account.txt
+```
+
+The folder is gitignored. Fill the files, create the matching Jenkins
+credentials, then delete the folder:
+
+```bash
+rm -rf booking-infra/credentials
+```
+
+Never commit this folder or push its contents.
+
 ### 2. Create both jobs
 
 ```bash
